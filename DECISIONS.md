@@ -4,9 +4,9 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 ## Open questions
 
-- **Which video pipeline gives studio-anime motion?** Being tested: one multi-shot generation from per-shot keyframes (Cherry 2 Pro, Seedance 2.5) against one clip per shot from a first frame (Plum, Lemon 2, Melon Pro, Wan 3, HappyWan, PixVerse 7, MiniMax-H3), stitched.
-- **If per-shot clips win, where are they stitched?** In the browser (WebCodecs), or in a server function with ffmpeg and blob storage.
-- **Where do shared projects live?** Share links and a gallery need storage outside the browser; localStorage cannot serve a link.
+- **Does the motion now read as studio anime?** Stills from the keyframe pipeline look right; AJ has to judge the motion and pick between Cherry 2 Pro, Magi 2 and Cherry 2.
+- **Which film settings should the public demo default to?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
+- **Should share links be short?** They carry their data in the URL today. Short links need a database.
 - **Is the name Koma staying?**
 
 ## 2026-12-18
@@ -106,3 +106,56 @@ Cherry 2 costs about 105 gems a second at 480p, which makes the film the dominan
 **Fixed: blank page on 127.0.0.1.** Next's dev server blocks its own scripts for hosts other than `localhost` unless they are listed in `allowedDevOrigins`.
 
 **Repository:** private, github.com/aj47/mage-manga-anime.
+
+## 2026-12-18, second bake-off: keyframes
+
+Same story, now animated from five anime keyframes (Nano Banana 3, 2720x1530). Outputs in `bakeoff/out/review2`.
+
+**One multi-shot generation, all keyframes as references:**
+
+| Model | Settings | Gems | Seconds to render | Result in stills and audio |
+| --- | --- | --- | --- | --- |
+| Cherry 2 Pro | 15s, 1080p | 12,803 | 311 | Clean cel look, adds in-between shots, lip movement, all four lines voiced |
+| Seedance 2.5 | 15s, 1080p | 12,803 | 310 | Near-identical to Cherry 2 Pro, adds an insert shot of the letter |
+| Cherry 2 Pro | 15s, 720p | 5,198 | | |
+| Cherry 2 | 15s, 720p | 3,375 | 126 | Same structure, all four lines voiced |
+| Magi 2 | 15s, 1080p | 1,800 | 236 | Same structure, all four lines voiced |
+
+**One shot from its keyframe as first frame (5 seconds):**
+
+| Model | Settings | Gems | Result in stills |
+| --- | --- | --- | --- |
+| HappyWan | 1080p | 1,500 | Large pose changes, the character tumbles through the leap |
+| PixVerse 7 | 1080p | 1,067 | Large pose changes |
+| Lemon 2 | 1080p | 2,226 | Moderate motion |
+| Melon Pro | 1080p | 709 | Moves, but the background drifts to a different setting |
+| Wan 3 | 1080p | 1,680 | Holds still, then cuts to an invented shot |
+| Plum | 2K | 780 | Mostly a static pose |
+| Plum Max | 768P | 540 | Static pose |
+| MiniMax-H3 | 768p | 345 | Static pose with effects over it |
+
+**Decision: one multi-shot generation on Cherry 2 Pro at 1080p, from keyframes.** It keeps characters, colour, voices and score continuous across cuts, and needs no stitching. Per-shot clips would need N jobs, stitching, and separate audio per clip. Motion quality itself is AJ's call from the videos; stills cannot show it.
+
+**Verified in the app on a new story** (shojo, six panels): page 71s, six keyframes 69s, shot list 14s, 20-second 1080p film about 6.5 minutes. All three lines voiced.
+
+**Film length is three seconds a shot**, snapped to what the model accepts (10, 15 or 20 seconds), up from two. Two seconds a shot was too rushed for dialogue.
+
+**The shot list follows the rules the research turned up:** describe what changes rather than what the keyframe shows, one action and one camera move a shot, write the body mechanics (anticipation, contact, follow-through, held pose), time every beat, hard cuts, one line of dialogue a shot, and never "subtle", "gentle" or "parallax".
+
+## 2026-12-18, product features
+
+**One click stays the default; everything else is optional.** "Draw the page" runs straight through. "Storyboard first" stops after the script. Film options sit behind one chip that shows the current settings.
+
+**Storyboard first.** The script appears as an editable storyboard before any art is drawn: framing, action, dialogue and movement per panel, reorder, add, delete. Editing is free; only drawing costs gems. After the page exists the same editor stays available, and the Redraw button turns into "Redraw with your changes" when the storyboard no longer matches the page (tracked by a fingerprint stored with each version).
+
+**Cast designer.** Each character has a card: name, look, and a design sheet (three views on white, 76 gems). The sheet is drawn from the look, or from an uploaded photo or drawing. On upload, the look is first rewritten from the picture by a vision model, so the script, the page prompt and the film all describe the character the sheet shows. Uploads are shrunk in the browser to a 1280px JPEG data URL, which fits the 4.5 MB request limit and needs no upload storage.
+
+**Sheets are passed as reference images, not saved as Mage Characters.** Mage has a Characters API with `@handle` mentions. It was not used: characters would accumulate on one shared account with handle collisions and nothing to clean them up, and plain references work across the page model, the keyframe model and the video model alike. Tested: a character built from an uploaded picture kept her distinguishing features on the drawn page.
+
+**Click a panel to change it.** Panels are found from the page's own pixels: flood the blank paper inward from the page edge, and whatever the flood cannot reach is a panel (speech bubbles are enclosed, so they stay part of their panel). It runs in the browser in milliseconds, costs nothing and is exact. Asking a vision model for coordinates would be slow and approximate. A clicked panel becomes the target of the edit bar, and the instruction names the panel by position and bounds. Tested: only the targeted panel changed. Pages without clear gutters get no click targets and the text box still works.
+
+**Film options.** Format (16:9 or 9:16), voice language (English, Japanese, Korean, Spanish, French), model, and resolution. The server validates them against the same list the interface renders. Keyframes are reused when only the model, language or resolution changes.
+
+**Share links carry their own data.** The project is compressed into the URL fragment (`/s#d=...`), so there is no database to run, and the fragment never reaches a server. The link is long, and its media lives on Mage's CDN for 30 days. The showcase page only renders media hosted on `mage.space`.
+
+**Gallery.** Two finished examples sit on the landing page, with media stored in the repo, so quality is visible before anyone waits. Each opens the same showcase page a share link does, and "Make your own" carries its idea back to the prompt box.
