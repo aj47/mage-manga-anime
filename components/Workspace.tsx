@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowRight, ArrowUp, Download, RotateCw, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Download, Link2, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { animate, approveStoryboard, drawKey, drawPage, resume, writeScript } from "@/lib/client/actions";
 import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
+import { shareLink } from "@/lib/client/share";
 import { currentVersion, patchProject } from "@/lib/client/store";
 import { DEFAULT_FILM_OPTIONS } from "@/lib/film";
 import { getStyle } from "@/lib/styles";
@@ -25,6 +26,7 @@ const heading = "text-sm font-medium uppercase tracking-[0.2em] text-fog";
 export function Workspace({ project }: { project: Project }) {
   const [instruction, setInstruction] = useState("");
   const [target, setTarget] = useState<{ index: number; box: PanelBox } | null>(null);
+  const [copied, setCopied] = useState(false);
   const refineInput = useRef<HTMLInputElement>(null);
   useEffect(() => resume(project.id), [project.id]);
 
@@ -164,6 +166,23 @@ export function Workspace({ project }: { project: Project }) {
                   <Download className="size-4" />
                   Download page
                 </a>
+              )}
+              {page?.url && (
+                <button
+                  type="button"
+                  title="Copy a link that shows this page and its film"
+                  onClick={async () => {
+                    const link = await shareLink(project);
+                    if (!link) return;
+                    await navigator.clipboard.writeText(link);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }}
+                  className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+                >
+                  {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
+                  {copied ? "Link copied" : "Share"}
+                </button>
               )}
             </div>
           </>

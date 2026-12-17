@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, Play, X } from "lucide-react";
 import { useState } from "react";
 import { startProject } from "@/lib/client/actions";
 import { openProject, removeProject } from "@/lib/client/store";
+import { GALLERY, galleryMedia } from "@/lib/gallery";
 import { STYLES } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
@@ -14,8 +15,12 @@ const EXAMPLES = [
 ];
 
 export function Composer({ recents }: { recents: Project[] }) {
-  const [idea, setIdea] = useState("");
-  const [style, setStyle] = useState<string>(STYLES[0].id);
+  // "Make your own" on a shared page arrives here with that page's idea and style filled in.
+  const [idea, setIdea] = useState(() => new URLSearchParams(location.search).get("idea")?.slice(0, 600) ?? "");
+  const [style, setStyle] = useState<string>(() => {
+    const asked = new URLSearchParams(location.search).get("style");
+    return STYLES.find((s) => s.id === asked)?.id ?? STYLES[0].id;
+  });
   const ready = idea.trim().length >= 3;
   const submit = (review = false) => {
     if (ready) void startProject(idea.trim(), style, review);
@@ -108,6 +113,39 @@ export function Composer({ recents }: { recents: Project[] }) {
           </button>
         ))}
       </div>
+
+      <section className="mt-14 animate-rise">
+        <h2 className="text-sm font-medium uppercase tracking-[0.2em] text-fog">Made with Koma</h2>
+        <ul className="mt-4 grid gap-5 sm:grid-cols-2">
+          {GALLERY.map((example) => (
+            <li key={example.slug}>
+              <a href={`/s#g=${example.slug}`} className="group block">
+                <span className="relative block aspect-video overflow-hidden rounded-lg bg-coal">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={galleryMedia(example.slug).posterUrl}
+                    alt=""
+                    loading="lazy"
+                    className="size-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={galleryMedia(example.slug).pageUrl}
+                    alt=""
+                    loading="lazy"
+                    className="absolute bottom-2 left-2 w-[18%] rounded-sm shadow-lg ring-1 ring-ink/40"
+                  />
+                  <span className="absolute bottom-2 right-2 grid size-9 place-items-center rounded-full bg-ink/70 text-paper">
+                    <Play className="size-4 fill-current" />
+                  </span>
+                </span>
+                <span className="mt-2.5 block font-medium">{example.title}</span>
+                <span className="mt-0.5 line-clamp-1 block text-sm text-fog">“{example.idea}”</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {recents.length > 0 && (
         <section className="mt-12 animate-rise">
