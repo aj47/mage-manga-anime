@@ -89,7 +89,7 @@ export function Workspace({ project }: { project: Project }) {
             onChange={(event) => setInstruction(event.target.value)}
             disabled={!page}
             maxLength={400}
-            placeholder="Change something, like “make panel 3 a close-up”"
+            placeholder="Describe a change to the page"
             aria-label="Describe a change to the page"
             className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-fog/60 disabled:opacity-50"
           />

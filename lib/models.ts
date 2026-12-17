@@ -26,9 +26,9 @@ export const PAGE_MODELS: Record<string, ModelPreset> = {
     architecture: "mango",
     params: { model_id: "mango-v4", aspect_ratio: "2:3", resolution: "2K" },
   },
-  "gpt-image-2": {
+  "gpt-image-2.6": {
     architecture: "gpt_image_2",
-    params: { model_id: "gpt-image-2", aspect_ratio: "2:3", resolution: "2K", quality: "high" },
+    params: { model_id: "gpt-image-2.6-sunburst", aspect_ratio: "2:3", resolution: "2K", quality: "high" },
   },
 };
 
