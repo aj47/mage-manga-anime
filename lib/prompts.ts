@@ -33,15 +33,17 @@ Change only what the instruction asks for. Keep the panel layout, every other pa
 }
 
 /**
- * Turns the finished page into a colour key for the video model, which copies the palette
- * of its reference: a black-and-white page gives a black-and-white film.
+ * Turns the finished page into a colour key for the video model, which copies whatever its
+ * reference shows: a black-and-white page gives a black-and-white film, and drawn sound
+ * effects come back as on-screen text. So the key is coloured and stripped of lettering.
  */
 export function colourPrompt(script: Script, styleId: string) {
   const style = getStyle(styleId);
-  return `Colourise this manga page as full-colour anime key art: ${style.anime}.
-Natural skin tones, coloured hair, eyes, clothes, sky and lighting in every panel. Use these character colours consistently:
+  return `Turn this manga page into a clean full-colour anime storyboard: ${style.anime}.
+1. Colourise every panel: natural skin tones, coloured hair, eyes, clothes, sky and lighting. Use these character colours consistently:
 ${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}
-Keep every line of the drawing, the panel layout, the compositions and the lettering exactly as they are. Only add colour.`;
+2. Remove all text: every speech bubble, every sound-effect lettering and every caption. Paint in the artwork that would be behind them so no trace or empty shape is left.
+Keep the panel layout, the compositions, the characters and every other line of the drawing exactly as they are.`;
 }
 
 /**

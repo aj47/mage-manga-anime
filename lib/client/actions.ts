@@ -130,7 +130,11 @@ async function produceFilm(projectId: string, versionId: string) {
 
     film = getProject(projectId)?.films[versionId];
     if (!film || film.requestId) return;
-    const { requestId, seconds } = await post<{ requestId: string; seconds: number }>("/api/video", { ...input, pageUrl: reference });
+    const { requestId, seconds } = await post<{ requestId: string; seconds: number }>("/api/video", {
+      ...input,
+      pageUrl: version.url,
+      referenceUrl: reference,
+    });
     patchFilm(projectId, versionId, { requestId, seconds });
     await trackFilm(projectId, versionId, requestId);
   } catch (error) {

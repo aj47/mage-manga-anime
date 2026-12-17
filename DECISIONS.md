@@ -71,6 +71,10 @@ One fixed script (five panels, shonen) run through every candidate. Outputs and 
 
 Cherry 2 costs about 105 gems a second at 480p, which makes the film the dominant cost of a session, so resolution and length are env settings (`VIDEO_RESOLUTION`, `VIDEO_MAX_SECONDS`).
 
-**Two fixes the first film exposed.** The director's shot list was cut off by its token limit and lost the last line of dialogue; cut-off replies are now rejected and the limit raised. The film also inherited the page's grey skin, so the prompt now tells the video model to treat the page as line art and colour it fully.
+**The film is made from a colour key, not from the page.** The video model copies whatever its reference shows. From the black-and-white page it made a black-and-white film, and no prompt wording changed that. From a colourised page it made a colour film, but drawn sound effects ("KRA-KOOM!") came back as on-screen text. So before animating, Nano Banana 3 turns the page into a colour key: fully coloured, every bubble and sound effect removed, layout untouched (76 gems, about 60 seconds). The video model gets the colour key; the director still reads the lettered page, which stays the source of truth for dialogue after edits. The key is kept with the page version, so animating again does not pay for it twice. Pages drawn in the Full colour style skip the colouring.
+
+**The director's shot list was being cut off.** The first film lost its last line of dialogue because the reply hit the token limit. Cut-off replies are now rejected (the script-only prompt is used instead) and the limit is raised. The next film voiced all four lines.
+
+**Cost of one session at these settings:** page 161, each edit 180, colour key 76, film 1050 (10 seconds at 480p). About 1,300 gems for a first film.
 
 **Resolved: the Mage key returned 402 `payment_required` at first.** The API needs a paid gem pack or plan on the account. The app was built against the mock client until the key was activated later the same day.

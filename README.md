@@ -14,10 +14,10 @@ idea ──► director (LLM) ──► script: characters, 4 to 6 panels, dialo
                                │        ▲
                                │        └── refine: the page goes back in with an instruction
                                ▼
-     colour key: the page, colourised (the video model copies its reference's palette)
+     colour key: the page colourised, lettering removed (the video model copies its reference)
                                │
                                ▼
-     director reads the colour key ──► shot list with timings and spoken lines
+     director reads the lettered page ──► shot list with timings and spoken lines
                                │
                                ▼
      Mage video model, page as reference ──► one anime clip with sound
@@ -29,8 +29,8 @@ Every Mage generation is asynchronous. The server submits and returns a request 
 | --- | --- |
 | `app/api/script` | Idea → script, through the director |
 | `app/api/page` | Starts a page, or an edit of the current page |
-| `app/api/colour` | Starts the colour key, the page colourised for the video model |
-| `app/api/video` | Writes the shot list from the colour key, then starts the clip |
+| `app/api/colour` | Starts the colour key: the page colourised and stripped of lettering |
+| `app/api/video` | Writes the shot list from the page, then starts the clip from the colour key |
 | `app/api/jobs/[id]` | Status of a Mage request |
 | `app/api/download` | Streams a Mage result with a filename |
 | `lib/mage.ts` | Mage client: submit, status, error wording, mock mode |

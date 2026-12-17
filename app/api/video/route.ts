@@ -8,14 +8,19 @@ import { ScriptSchema } from "@/lib/types";
 export const maxDuration = 120;
 
 /**
- * Starts the anime clip. `pageUrl` is the film's reference: the colour key, or the page
- * itself when it is already in colour. The director first reads it and writes the shot
- * list, then one reference-to-video generation renders every shot in a single clip, so
- * characters, colour and sound stay consistent without stitching.
+ * Starts the anime clip. The director reads the lettered page, which stays the source of
+ * truth after edits, and writes the shot list. One reference-to-video generation then
+ * renders every shot in a single clip from the colour key (`referenceUrl`), so characters,
+ * colour and sound stay consistent without stitching.
  */
 export const POST = handler(
-  z.object({ script: ScriptSchema, style: z.string().max(20), pageUrl: z.string().max(600) }),
-  async ({ script, style, pageUrl }) => {
+  z.object({
+    script: ScriptSchema,
+    style: z.string().max(20),
+    pageUrl: z.string().max(600),
+    referenceUrl: z.string().max(600),
+  }),
+  async ({ script, style, pageUrl, referenceUrl }) => {
     const model = videoModel();
     const seconds = filmSeconds(script.panels.length, model);
     const prompt = await writeFilmPrompt(script, style, pageUrl, seconds);
@@ -23,7 +28,7 @@ export const POST = handler(
       ...model.params,
       prompt,
       duration: String(seconds),
-      image: pageUrl,
+      image: referenceUrl,
     });
     return { requestId: job.id, seconds };
   },
