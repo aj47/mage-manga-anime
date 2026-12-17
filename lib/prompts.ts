@@ -47,6 +47,50 @@ Keep the panel layout, the compositions, the characters and every other line of 
 }
 
 /**
+ * One panel of the page redrawn as a finished anime frame. A video model animates what it
+ * is shown: from inked manga art it slides the drawing around like a cut-out, from a clean
+ * cel-shaded frame it animates like anime.
+ */
+export function keyframePrompt(script: Script, styleId: string, index: number) {
+  const style = getStyle(styleId);
+  const panel = script.panels[index];
+  return `This manga page has ${script.panels.length} panels, read left to right, top to bottom. Take panel ${index + 1} (${panel.shot}: ${panel.description}) and redraw only that panel as one finished frame from a high-budget anime: ${style.anime}.
+Widescreen and full bleed. Keep the panel's composition, poses, expressions, characters and outfits. Draw it the way an anime studio would: clean, even line art, flat cel shading with simple two-tone shadows, a detailed painted background and cinematic lighting. No hatching, no screentone, no speed lines, no ink texture.
+No text of any kind: no speech bubbles, no sound effects, no captions, no panel border.
+Character colours:
+${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}`;
+}
+
+/** What separates animation from a still that slides around. Appended to every video prompt. */
+export const MOTION_RULES =
+  "Hand-drawn 2D anime with real character animation: bodies change pose, faces act, hair and clothes follow through, and effects such as rain, lightning, smoke and debris are animated. The camera moves through the scene. Never a still drawing with sliding or scaling layers.";
+
+/** One shot animated from its keyframe as the first frame. */
+export function shotPrompt(script: Script, styleId: string, index: number) {
+  const panel = script.panels[index];
+  const speech = panel.dialogue.map((d) => ` ${d.speaker} says: "${d.line}"`).join("");
+  return `${panel.motion}${speech}\n${getStyle(styleId).anime}. ${MOTION_RULES}`;
+}
+
+/** One multi-shot clip where reference image N is the keyframe of shot N. */
+export function keyframeFilmPrompt(script: Script, styleId: string, seconds: number) {
+  const each = seconds / script.panels.length;
+  const shots = script.panels
+    .map((p, i) => {
+      const speech = p.dialogue.map((d) => ` ${d.speaker} says: "${d.line}"`).join("");
+      return `Shot ${i + 1} (${(i * each).toFixed(1)}s to ${((i + 1) * each).toFixed(1)}s) opens on reference image ${i + 1}. ${p.shot}: ${p.motion}${speech}`;
+    })
+    .join("\n");
+  return `A ${seconds}-second anime sequence of ${script.panels.length} shots with clean cuts: ${getStyle(styleId).anime}.
+The reference images are the keyframes of the shots, in order. Keep every character's design, colours and outfit exactly as in the keyframes.
+${MOTION_RULES}
+
+${shots}
+
+Sound: voiced dialogue, fitting sound effects and a short score that builds to the final shot. No on-screen text.`;
+}
+
+/**
  * Video prompt built from the script alone. The director normally writes a better one
  * after looking at the finished page; this is the fallback when that call fails.
  */

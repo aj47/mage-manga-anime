@@ -1,6 +1,13 @@
 # Decisions
 
-Running log of product and technical decisions for the Mage manga-to-anime assignment. Newest at the bottom.
+Running log of product and technical decisions for the Mage manga-to-anime assignment. Newest at the bottom. Open questions are listed first and move into the log once answered.
+
+## Open questions
+
+- **Which video pipeline gives studio-anime motion?** Being tested: one multi-shot generation from per-shot keyframes (Cherry 2 Pro, Seedance 2.5) against one clip per shot from a first frame (Plum, Lemon 2, Melon Pro, Wan 3, HappyWan, PixVerse 7, MiniMax-H3), stitched.
+- **If per-shot clips win, where are they stitched?** In the browser (WebCodecs), or in a server function with ffmpeg and blob storage.
+- **Where do shared projects live?** Share links and a gallery need storage outside the browser; localStorage cannot serve a link.
+- **Is the name Koma staying?**
 
 ## 2026-12-18
 
@@ -80,3 +87,22 @@ Cherry 2 costs about 105 gems a second at 480p, which makes the film the dominan
 **Cost of one session at these settings:** page 161, each edit 180, colour key 76, film 1050 (10 seconds at 480p). About 1,300 gems for a first film.
 
 **Resolved: the Mage key returned 402 `payment_required` at first.** The API needs a paid gem pack or plan on the account. The app was built against the mock client until the key was activated later the same day.
+
+## 2026-12-18, review with AJ
+
+**Feedback on the first films:** "the movement looked weird, like it had flash style artifact movement on otherwise still image. Animation should be more like high quality studio anime." The cause is the reference: given inked manga art and told to keep it exactly as drawn, the video model slides and scales the drawing instead of animating it.
+
+**Decision: animate from anime keyframes, not from the page.** Each panel is first redrawn as a clean 16:9 anime frame (cel shading, painted background, no lettering) by Nano Banana 3 with the page as its input. Five keyframes cost 380 gems and take about 60 seconds in parallel, at 2720x1530. This replaces the colour key, which only recoloured the manga drawing. The video prompt now also states what animation is (pose changes, follow-through, animated effects, moving camera) and forbids sliding layers.
+
+**Decision: generation quality over gem cost.** The account now holds about 300,000 gems, so models are compared at their best resolution, not their cheapest.
+
+**Scope AJ asked for, in his order of mention:**
+- Cast designer: a card per character with a generated portrait, an editable look, and upload of a reference photo or drawing.
+- Editable storyboard: change panels and dialogue after the script is written and before any art is drawn.
+- Click a panel on the finished page to change just that panel.
+- A gallery on the landing page and a share link per project.
+- Film options: one-click animate by default, with advanced options for vertical 9:16, voice language (including Japanese), model, and resolution or upscaling.
+
+**Fixed: blank page on 127.0.0.1.** Next's dev server blocks its own scripts for hosts other than `localhost` unless they are listed in `allowedDevOrigins`.
+
+**Repository:** private, github.com/aj47/mage-manga-anime.

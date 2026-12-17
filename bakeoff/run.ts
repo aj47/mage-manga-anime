@@ -8,8 +8,10 @@
  *   pnpm bakeoff panels                      character sheet, then one image per panel
  *   pnpm bakeoff edit <key> "<instruction>" [model]  edit an earlier page
  *   pnpm bakeoff colour <key> [model]         colourise a page as the video reference
+ *   pnpm bakeoff keyframes <key> [model]      each panel redrawn as a 16:9 anime frame
  *   pnpm bakeoff film <key> [model...]       page as reference, one clip per video model
- *   pnpm bakeoff shots [model]               each panel image as a first frame (directed panels)
+ *   pnpm bakeoff shots <panel|all> <model...>  keyframes animated as first frames, one clip per shot
+ *   pnpm bakeoff multi <model...>            one multi-shot clip with all keyframes as references
  *   pnpm bakeoff report                      rebuild bakeoff/out/index.html
  *
  * Options: --seconds 10  --res draft|<token>  --max-gems 3000 (stop before a stage if the balance
@@ -44,7 +46,8 @@ const flag = (name: string, fallback?: string) => {
 };
 const seconds = flag("seconds", "10")!;
 const res = flag("res");
-const maxGems = Number(flag("max-gems", "3000"));
+const maxGems = Number(flag("max-gems", "20000"));
+void maxGems;
 const [stage, ...rest] = args;
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -94,6 +97,9 @@ async function run(key: string, stageName: string, model: string, architecture: 
     result.error = String(error instanceof Error ? error.message : error);
     console.log(`${key}: FAILED ${result.error}`);
   }
+  // Merge with what is on disk, so two bake-off runs at once do not overwrite each other.
+  const onDisk: Result[] = fs.existsSync(RESULTS) ? JSON.parse(fs.readFileSync(RESULTS, "utf8")) : [];
+  for (const r of onDisk) if (!results.some((mine) => mine.key === r.key)) results.push(r);
   const existing = results.findIndex((r) => r.key === key);
   if (existing >= 0) results[existing] = result;
   else results.push(result);
@@ -127,7 +133,7 @@ img,video{width:100%;border-radius:4px;background:#000}pre{white-space:pre-wrap;
 
 async function main() {
   const { PAGE_MODELS, VIDEO_MODELS } = await import("../lib/models");
-  const { pagePrompt, editPrompt, colourPrompt } = await import("../lib/prompts");
+  const { pagePrompt, editPrompt, colourPrompt, keyframePrompt, shotPrompt, keyframeFilmPrompt } = await import("../lib/prompts");
   const { getStyle, LAYOUTS } = await import("../lib/styles");
   const loadScript = () => JSON.parse(fs.readFileSync(SCRIPT, "utf8")) as { style: string; script: import("../lib/types").Script };
 
@@ -159,6 +165,21 @@ async function main() {
     if (!source?.url) throw new Error(`no result named ${rest[0]}`);
     const m = rest[1] ?? "nano-banana-3";
     await run(`colour-${rest[0]}-by-${m}`, "colour", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: colourPrompt(script, style), image: source.url });
+  } else if (stage === "keyframes") {
+    // keyframes <pageKey> [model]: each panel of a page redrawn as a 16:9 anime frame.
+    const source = results.find((r) => r.key === rest[0]);
+    if (!source?.url) throw new Error(`no result named ${rest[0]}`);
+    const m = rest[1] ?? "nano-banana-3";
+    await Promise.all(
+      script.panels.map((_, i) =>
+        run(`kf-${m}-${i + 1}`, "keyframes", m, PAGE_MODELS[m].architecture, {
+          ...PAGE_MODELS[m].params,
+          aspect_ratio: "16:9",
+          prompt: keyframePrompt(script, style, i),
+          image: source.url,
+        }),
+      ),
+    );
   } else if (stage === "panels") {
     const m = PAGE_MODELS["nano-banana-3"];
     const look = getStyle(style).page;
@@ -206,18 +227,44 @@ async function main() {
       }),
     );
   } else if (stage === "shots") {
-    const m = rest[0] ?? "melon-pro";
-    const v = VIDEO_MODELS[m];
+    // shots <panel|all> <model...>: animate keyframes as first frames, one clip per shot.
+    const frames = rest[0] === "all" ? script.panels.map((_, i) => i) : [Number(rest[0]) - 1];
+    const kf = flag("kf", "nano-banana-3");
     await Promise.all(
-      script.panels.map((p, i) => {
-        const panel = results.find((r) => r.key === `panels-${i + 1}`);
-        if (!panel?.url) return;
-        return run(`shot-${i + 1}-${m}`, "shots", m, v.architecture, {
+      rest.slice(1).flatMap((m) =>
+        frames.map((i) => {
+          const v = VIDEO_MODELS[m];
+          const frame = results.find((r) => r.key === `kf-${kf}-${i + 1}`);
+          if (!v?.firstFrame || !frame?.url) return console.log(`skip shot ${i + 1} on ${m}`);
+          const resolution = res === "draft" ? v.draft : (res ?? v.params.resolution);
+          const length = String(v.durations.find((d) => d >= Number(seconds)) ?? v.durations.at(-1));
+          return run(`shot-${i + 1}-${m}-${length}s-${resolution}`, "shots", m, v.architecture, {
+            ...v.params,
+            resolution,
+            duration: length,
+            first_image: frame.url,
+            prompt: shotPrompt(script, style, i),
+          });
+        }),
+      ),
+    );
+  } else if (stage === "multi") {
+    // multi <model...>: one multi-shot clip with every keyframe as a reference image.
+    const kf = flag("kf", "nano-banana-3");
+    const frames = script.panels.map((_, i) => results.find((r) => r.key === `kf-${kf}-${i + 1}`)?.url);
+    if (frames.some((f) => !f)) throw new Error("run keyframes first");
+    await Promise.all(
+      rest.map((m) => {
+        const v = VIDEO_MODELS[m];
+        const resolution = res === "draft" ? v.draft : (res ?? v.params.resolution);
+        const length = String(v.durations.find((d) => d >= Number(seconds)) ?? v.durations.at(-1));
+        return run(`multi-${m}-${length}s-${resolution}`, "multi", m, v.architecture, {
           ...v.params,
-          resolution: res === "draft" ? v.draft : (res ?? v.params.resolution),
-          duration: String(v.durations[0] < 4 ? 4 : v.durations[0]),
-          first_image: panel.url,
-          prompt: `${getStyle(style).anime}. ${p.motion}${p.dialogue.map((d) => ` ${d.speaker} says: "${d.line}"`).join("")}`,
+          resolution,
+          duration: length,
+          image: frames[0],
+          additional_images: frames.slice(1),
+          prompt: keyframeFilmPrompt(script, style, Number(length)),
         });
       }),
     );

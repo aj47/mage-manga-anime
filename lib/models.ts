@@ -13,6 +13,8 @@ interface VideoPreset extends ModelPreset {
   durations: number[];
   /** The model's cheapest resolution token, for drafts and bake-off runs. */
   draft: string;
+  /** Whether the model accepts `first_image` to start a shot on a given frame. */
+  firstFrame: boolean;
 }
 
 export const PAGE_MODELS: Record<string, ModelPreset> = {
@@ -36,56 +38,41 @@ export const PAGE_MODELS: Record<string, ModelPreset> = {
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-/** Every model here takes the manga page as a reference image (`image`), not as a first frame. */
+/**
+ * Video models. `params.resolution` is each model's best setting, `draft` its cheapest.
+ * `firstFrame` models can start a shot on a given image; the others only take references.
+ */
+const video = (
+  architecture: string,
+  model_id: string,
+  resolution: string,
+  draft: string,
+  durations: number[],
+  firstFrame: boolean,
+  extra: Record<string, unknown> = {},
+): VideoPreset => ({
+  architecture,
+  params: { model_id, aspect_ratio: "16:9", resolution, ...extra },
+  durations,
+  draft,
+  firstFrame,
+});
+
 export const VIDEO_MODELS: Record<string, VideoPreset> = {
-  "cherry-2-pro": {
-    architecture: "cherry",
-    params: { model_id: "cherry-2-pro", aspect_ratio: "16:9", resolution: "720p" },
-    durations: [4, 5, 8, 10, 15, 20, 25, 30],
-    draft: "480p",
-  },
-  "cherry-2": {
-    architecture: "cherry",
-    params: { model_id: "cherry-2", aspect_ratio: "16:9", resolution: "720p" },
-    durations: [4, 5, 8, 10, 15, 20, 25, 30],
-    draft: "480p",
-  },
-  "seedance-2.5": {
-    architecture: "seedance",
-    params: { model_id: "seedance-2.5", aspect_ratio: "16:9", resolution: "720p" },
-    durations: [4, 5, 8, 10, 15, 20, 25, 30],
-    draft: "480p",
-  },
-  "lemon-2": {
-    architecture: "lemon",
-    params: { model_id: "lemon-2", aspect_ratio: "16:9", resolution: "720p", audio: true },
-    durations: range(2, 45),
-    draft: "480p",
-  },
-  "melon-pro": {
-    architecture: "melon",
-    params: { model_id: "melon-pro", aspect_ratio: "16:9", resolution: "720p", generate_audio: true },
-    durations: [3, 4, 5, 6, 8, 10, 16],
-    draft: "540p",
-  },
-  plum: {
-    architecture: "plum",
-    params: { model_id: "plum", aspect_ratio: "16:9", resolution: "768P" },
-    durations: range(4, 15),
-    draft: "768P",
-  },
-  "minimax-h3": {
-    architecture: "minimax_h3",
-    params: { model_id: "minimax-h3", aspect_ratio: "16:9", resolution: "720p" },
-    durations: range(5, 8),
-    draft: "480p",
-  },
-  "magi-2": {
-    architecture: "magi",
-    params: { model_id: "magi-2.0", aspect_ratio: "16:9", resolution: "1080p" },
-    durations: range(4, 30),
-    draft: "1080p",
-  },
+  "cherry-2-pro": video("cherry", "cherry-2-pro", "1080p", "480p", [4, 5, 8, 10, 15, 20, 25, 30], false),
+  "cherry-2": video("cherry", "cherry-2", "720p", "480p", [4, 5, 8, 10, 15, 20, 25, 30], false),
+  "seedance-2.5": video("seedance", "seedance-2.5", "1080p", "480p", [4, 5, 8, 10, 15, 20, 25, 30], false),
+  plum: video("plum", "plum", "2K", "768P", range(4, 15), true),
+  "plum-max": video("plum", "plum-max", "768P", "480P", range(5, 15), true),
+  "lemon-2": video("lemon", "lemon-2", "1080p", "480p", range(2, 45), true, { audio: true }),
+  "melon-pro": video("melon", "melon-pro", "1080p", "540p", [3, 4, 5, 6, 8, 10, 16], true, { generate_audio: true }),
+  "wan-3": video("wan_3", "wan-3.0", "1080p", "480p", range(2, 30), true, { audio: true }),
+  happywan: video("happywan", "happywan", "1080p", "480p", range(2, 45), true, { audio: true }),
+  "pixverse-7": video("pixverse_video", "pixverse-7.0", "1080p", "480p", range(3, 60), true, { audio: true }),
+  "minimax-h3": video("minimax_h3", "minimax-h3", "768p", "480p", range(5, 8), true),
+  "magi-2": video("magi", "magi-2.0", "1080p", "1080p", range(4, 30), false),
+  "muse-2": video("muse_video", "muse-video-2.0", "720p", "720p", range(4, 30), false),
+  "grok-video": video("grok_video", "grok-imagine-video", "720p", "480p", range(1, 15), false),
 };
 
 export function pageModel() {
