@@ -92,8 +92,16 @@ export function pageModel() {
   return PAGE_MODELS[process.env.PAGE_MODEL ?? ""] ?? PAGE_MODELS["gpt-image-2.6"];
 }
 
-export function videoModel() {
-  return VIDEO_MODELS[process.env.VIDEO_MODEL ?? ""] ?? VIDEO_MODELS["cherry-2"];
+/** The colourist for the film's colour key. Nano Banana 3 keeps the layout and costs half as much as the page model. */
+export function colourModel() {
+  return PAGE_MODELS[process.env.COLOUR_MODEL ?? ""] ?? PAGE_MODELS["nano-banana-3"];
+}
+
+export function videoModel(): VideoPreset {
+  const model = VIDEO_MODELS[process.env.VIDEO_MODEL ?? ""] ?? VIDEO_MODELS["cherry-2"];
+  // Resolution is the main cost lever (video is priced per second and per resolution).
+  const resolution = process.env.VIDEO_RESOLUTION;
+  return resolution ? { ...model, params: { ...model.params, resolution } } : model;
 }
 
 /** About 2.5 seconds a panel, capped, snapped to a length the model accepts. */

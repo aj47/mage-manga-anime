@@ -8,7 +8,8 @@ import { ScriptSchema } from "@/lib/types";
 export const maxDuration = 120;
 
 /**
- * Starts the anime clip. The director first reads the finished page and writes the shot
+ * Starts the anime clip. `pageUrl` is the film's reference: the colour key, or the page
+ * itself when it is already in colour. The director first reads it and writes the shot
  * list, then one reference-to-video generation renders every shot in a single clip, so
  * characters, colour and sound stay consistent without stitching.
  */

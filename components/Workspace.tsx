@@ -157,6 +157,7 @@ export function Workspace({ project }: { project: Project }) {
           <FilmScreen
             pageUrl={page?.url}
             film={film}
+            needsColour={project.style !== "colour"}
             fileName={`${name}-film.mp4`}
             onAnimate={() => void animate(project.id)}
           />

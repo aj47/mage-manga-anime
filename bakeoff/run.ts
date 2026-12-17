@@ -7,6 +7,7 @@
  *   pnpm bakeoff pages [model...]            whole page in one image, per page model
  *   pnpm bakeoff panels                      character sheet, then one image per panel
  *   pnpm bakeoff edit <key> "<instruction>" [model]  edit an earlier page
+ *   pnpm bakeoff colour <key> [model]         colourise a page as the video reference
  *   pnpm bakeoff film <key> [model...]       page as reference, one clip per video model
  *   pnpm bakeoff shots [model]               each panel image as a first frame (directed panels)
  *   pnpm bakeoff report                      rebuild bakeoff/out/index.html
@@ -126,7 +127,7 @@ img,video{width:100%;border-radius:4px;background:#000}pre{white-space:pre-wrap;
 
 async function main() {
   const { PAGE_MODELS, VIDEO_MODELS } = await import("../lib/models");
-  const { pagePrompt, editPrompt } = await import("../lib/prompts");
+  const { pagePrompt, editPrompt, colourPrompt } = await import("../lib/prompts");
   const { getStyle, LAYOUTS } = await import("../lib/styles");
   const loadScript = () => JSON.parse(fs.readFileSync(SCRIPT, "utf8")) as { style: string; script: import("../lib/types").Script };
 
@@ -153,6 +154,11 @@ async function main() {
     if (!source?.url) throw new Error(`no result named ${rest[0]}`);
     const m = rest[2] ?? (PAGE_MODELS[source.model] ? source.model : "nano-banana-3");
     await run(`edit-${rest[0]}-by-${m}`, "edit", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: editPrompt(rest[1]), image: source.url });
+  } else if (stage === "colour") {
+    const source = results.find((r) => r.key === rest[0]);
+    if (!source?.url) throw new Error(`no result named ${rest[0]}`);
+    const m = rest[1] ?? "nano-banana-3";
+    await run(`colour-${rest[0]}-by-${m}`, "colour", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: colourPrompt(script, style), image: source.url });
   } else if (stage === "panels") {
     const m = PAGE_MODELS["nano-banana-3"];
     const look = getStyle(style).page;

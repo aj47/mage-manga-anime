@@ -86,24 +86,57 @@ function dropVersion(projectId: string, versionId: string, reason: string) {
   });
 }
 
+/** Starts a film for the current page, reusing its colour key if one was already made. */
 export async function animate(projectId: string) {
   const project = getProject(projectId);
   const version = project && currentVersion(project);
   if (!project?.script || !version?.url) return;
+  const colourUrl = project.films[version.id]?.colourUrl;
   patchProject(projectId, (p) => ({
     ...p,
-    films: { ...p.films, [version.id]: { requestId: "", status: "pending", seconds: 0, createdAt: Date.now() } },
+    films: { ...p.films, [version.id]: { colourUrl, requestId: "", status: "pending", seconds: 0, createdAt: Date.now() } },
   }));
+  await produceFilm(projectId, version.id);
+}
+
+/**
+ * Runs a film from wherever it stands: colour key, then shot list and animation.
+ * Each step records its request id first, so a reload continues instead of paying twice.
+ */
+async function produceFilm(projectId: string, versionId: string) {
+  const key = `film:${projectId}:${versionId}`;
+  if (tracking.has(key)) return;
+  tracking.add(key);
   try {
-    const { requestId, seconds } = await post<{ requestId: string; seconds: number }>("/api/video", {
-      script: project.script,
-      style: project.style,
-      pageUrl: version.url,
-    });
-    patchFilm(projectId, version.id, { requestId, seconds });
-    await trackFilm(projectId, version.id, requestId);
+    const project = getProject(projectId);
+    const version = project?.versions.find((v) => v.id === versionId);
+    let film = project?.films[versionId];
+    if (!project?.script || !version?.url || !film) return;
+    const input = { script: project.script, style: project.style };
+
+    let reference = film.colourUrl ?? version.url;
+    // A page drawn in colour is its own colour key.
+    if (!film.colourUrl && project.style !== "colour") {
+      let colourRequestId = film.colourRequestId;
+      if (!colourRequestId) {
+        colourRequestId = (await post<{ requestId: string }>("/api/colour", { ...input, pageUrl: version.url })).requestId;
+        patchFilm(projectId, versionId, { colourRequestId });
+      }
+      const job = await waitForJob(colourRequestId, "image");
+      if (job.status !== "completed" || !job.url) throw new ApiError("colour", job.error?.message ?? "The page could not be coloured.");
+      reference = job.url;
+      patchFilm(projectId, versionId, { colourUrl: reference });
+    }
+
+    film = getProject(projectId)?.films[versionId];
+    if (!film || film.requestId) return;
+    const { requestId, seconds } = await post<{ requestId: string; seconds: number }>("/api/video", { ...input, pageUrl: reference });
+    patchFilm(projectId, versionId, { requestId, seconds });
+    await trackFilm(projectId, versionId, requestId);
   } catch (error) {
-    patchFilm(projectId, version.id, { status: "failed", error: message(error) });
+    patchFilm(projectId, versionId, { status: "failed", error: message(error) });
+  } finally {
+    tracking.delete(key);
   }
 }
 
@@ -145,7 +178,10 @@ export function resume(projectId: string) {
   for (const [versionId, film] of Object.entries(project.films)) {
     if (film.status !== "pending") continue;
     if (film.requestId) void trackFilm(projectId, versionId, film.requestId);
-    else if (Date.now() - film.createdAt > 150_000)
+    // Still on the colour key: nothing expensive has been submitted, so carry on.
+    else if (film.colourRequestId && !film.colourUrl) void produceFilm(projectId, versionId);
+    // Past the colour key with no video id: the submit may or may not have landed, so do not repeat it.
+    else if (!tracking.has(`film:${projectId}:${versionId}`) && Date.now() - film.createdAt > 150_000)
       patchFilm(projectId, versionId, { status: "failed", error: "That film was interrupted." });
   }
 }

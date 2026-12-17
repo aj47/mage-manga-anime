@@ -52,6 +52,12 @@ export interface PageVersion {
 }
 
 export interface Film {
+  /**
+   * The colour key: the page colourised as the video model's reference. A film goes
+   * colour key, then shot list, then animation; these fields record how far it got.
+   */
+  colourRequestId?: string;
+  colourUrl?: string;
   requestId: string;
   status: "pending" | "ready" | "failed";
   url?: string;

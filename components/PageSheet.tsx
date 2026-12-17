@@ -26,6 +26,7 @@ export function PageSheet({ script, version, previousUrl, since, error, onRetry 
   const [loadedUrl, setLoadedUrl] = useState<string>();
   const shown = ready && loadedUrl === version.url;
   const working = !shown && !error;
+  const [zoomed, setZoomed] = useState(false);
 
   return (
     <figure className="relative aspect-[2/3] w-full overflow-hidden rounded-sm bg-paper text-ink shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]">
@@ -36,8 +37,20 @@ export function PageSheet({ script, version, previousUrl, since, error, onRetry 
           src={version.url}
           alt={script ? `Manga page: ${script.title}` : "Manga page"}
           onLoad={() => setLoadedUrl(version.url)}
-          className={`absolute inset-0 z-10 size-full object-contain transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}
+          onClick={() => setZoomed(true)}
+          className={`absolute inset-0 z-10 size-full cursor-zoom-in object-contain transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}
         />
+      )}
+      {zoomed && ready && (
+        <button
+          type="button"
+          aria-label="Close full-size page"
+          onClick={() => setZoomed(false)}
+          className="fixed inset-0 z-50 cursor-zoom-out overflow-y-auto bg-ink/95 p-4 sm:p-8"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={version.url} alt="" className="mx-auto w-full max-w-4xl animate-rise rounded-sm" />
+        </button>
       )}
       {shown ? null : previousUrl && !error ? (
         // eslint-disable-next-line @next/next/no-img-element

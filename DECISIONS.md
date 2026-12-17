@@ -44,6 +44,33 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 **Working name: Koma** (コマ, the Japanese word for both a manga panel and a frame of animation). AJ's call.
 
-**Open: models.** Defaults are Nano Banana 3 at 2K for the page and Cherry 2 at 720p for the film, from Mage's own guidance. The bake-off decides.
+## 2026-12-18, bake-off
 
-**Blocked: the Mage key returns 402 `payment_required`.** The API needs a paid gem pack or plan on the account; signup or gifted bonus gems do not lift the gate. Until that clears, the app is built against a mock Mage client with the same request shapes.
+One fixed script (five panels, shonen) run through every candidate. Outputs and prompts are in `bakeoff/out/index.html`.
+
+**Page model: GPT Image 2.6 Sunburst at 2K, high quality.**
+
+| Model | Gems | Seconds | Result |
+| --- | --- | --- | --- |
+| GPT Image 2.6 Sunburst | 161 | 60 | Most dramatic inking and composition, all lettering correct, adds restrained spot colour |
+| Nano Banana 3 | 76 | 59 | Clean, fully black and white, all lettering correct, flatter composition |
+| Seedream 5.5 | 42 | 44 | Ignored black and white, repeated one speech bubble |
+| Mango 4 | 42 | 44 | Ignored black and white, one bubble too small to read |
+
+**Edit model: the same GPT Image 2.6.** Asked to change one panel's expression and line, it changed exactly that and left the rest pixel-close (180 gems, 44s). Nano Banana 3 also made the change for 76 gems but re-rendered the whole page with harsher contrast, so edits would degrade over several rounds.
+
+**Page as one image, confirmed.** The per-panel alternative (character sheet, then five panels with the sheet as reference) kept characters consistent but took 6 calls, 331 gems and about 150 seconds, against 1 call, 161 gems and 60 seconds, and it still needs layout and lettering done in code.
+
+**Video model: Cherry 2.**
+
+| Model | Settings | Gems | Seconds | Result |
+| --- | --- | --- | --- | --- |
+| Cherry 2 | 10s, 480p | 1050 | 76 | Five clean shots in page order, designs match the page, all prompted lines voiced |
+| Melon Pro | 10s, 540p | 552 | 223 | Looser drawing, characters drift, one shot misread (the spirit swallows the heroine) |
+| MiniMax-H3 | | | | Not run: clips stop at 8 seconds |
+
+Cherry 2 costs about 105 gems a second at 480p, which makes the film the dominant cost of a session, so resolution and length are env settings (`VIDEO_RESOLUTION`, `VIDEO_MAX_SECONDS`).
+
+**Two fixes the first film exposed.** The director's shot list was cut off by its token limit and lost the last line of dialogue; cut-off replies are now rejected and the limit raised. The film also inherited the page's grey skin, so the prompt now tells the video model to treat the page as line art and colour it fully.
+
+**Resolved: the Mage key returned 402 `payment_required` at first.** The API needs a paid gem pack or plan on the account. The app was built against the mock client until the key was activated later the same day.

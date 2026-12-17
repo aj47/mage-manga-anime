@@ -33,6 +33,18 @@ Change only what the instruction asks for. Keep the panel layout, every other pa
 }
 
 /**
+ * Turns the finished page into a colour key for the video model, which copies the palette
+ * of its reference: a black-and-white page gives a black-and-white film.
+ */
+export function colourPrompt(script: Script, styleId: string) {
+  const style = getStyle(styleId);
+  return `Colourise this manga page as full-colour anime key art: ${style.anime}.
+Natural skin tones, coloured hair, eyes, clothes, sky and lighting in every panel. Use these character colours consistently:
+${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}
+Keep every line of the drawing, the panel layout, the compositions and the lettering exactly as they are. Only add colour.`;
+}
+
+/**
  * Video prompt built from the script alone. The director normally writes a better one
  * after looking at the finished page; this is the fallback when that call fails.
  */

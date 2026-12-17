@@ -10,12 +10,14 @@ interface Props {
   /** The finished page this film is made from, if there is one yet. */
   pageUrl?: string;
   film?: Film;
+  /** False when the page is already in colour and needs no colour key. */
+  needsColour: boolean;
   fileName: string;
   onAnimate: () => void;
 }
 
 /** The 16:9 screen: an invitation to animate, then progress, then the film itself. */
-export function FilmScreen({ pageUrl, film, fileName, onAnimate }: Props) {
+export function FilmScreen({ pageUrl, film, needsColour, fileName, onAnimate }: Props) {
   // Autoplay only a film that finished while this screen was open, not one from an earlier visit.
   const [seen, setSeen] = useState(film?.status);
   const [fresh, setFresh] = useState(false);
@@ -60,9 +62,13 @@ export function FilmScreen({ pageUrl, film, fileName, onAnimate }: Props) {
 
   return (
     <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-lg border border-ash bg-coal">
-      {pageUrl && (
+      {(film?.colourUrl ?? pageUrl) && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={pageUrl} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-25 blur-xl" />
+        <img
+          src={film?.colourUrl ?? pageUrl}
+          alt=""
+          className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-xl"
+        />
       )}
       <div className="relative px-6 text-center">
         {film?.status === "pending" ? (
@@ -72,12 +78,18 @@ export function FilmScreen({ pageUrl, film, fileName, onAnimate }: Props) {
               In production · <Elapsed since={film.createdAt} />
             </p>
             <p className="mt-3 font-display text-3xl uppercase sm:text-4xl">
-              {film.requestId ? `Animating ${film.seconds} seconds` : "Planning the shots"}
+              {film.requestId
+                ? `Animating ${film.seconds} seconds`
+                : needsColour && !film.colourUrl
+                  ? "Colouring the page"
+                  : "Planning the shots"}
             </p>
             <p className="mx-auto mt-3 max-w-sm text-sm text-fog">
               {film.requestId
-                ? "Films take a few minutes. You can leave this tab; reloading picks it back up."
-                : "The director is reading your page and writing the shot list."}
+                ? "The last step. You can leave this tab; reloading picks it back up."
+                : needsColour && !film.colourUrl
+                  ? "Step 1 of 3. The film takes its colours from a painted copy of your page."
+                  : "Step 2 of 3. The director is reading your page and writing the shot list."}
             </p>
           </>
         ) : film?.status === "failed" ? (
