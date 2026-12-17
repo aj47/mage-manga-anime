@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { animate, drawPage, resume, writeScript } from "@/lib/client/actions";
 import { downloadUrl } from "@/lib/client/api";
 import { currentVersion, patchProject } from "@/lib/client/store";
+import { DEFAULT_FILM_OPTIONS } from "@/lib/film";
 import { getStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 import { FilmScreen } from "./FilmScreen";
@@ -26,6 +27,7 @@ export function Workspace({ project }: { project: Project }) {
   const drawing = version?.status === "pending";
   const previous = drawing ? [...project.versions].reverse().find((v) => v.status === "ready") : undefined;
   const film = version && project.films[version.id];
+  const options = project.filmOptions ?? DEFAULT_FILM_OPTIONS;
   const name = slug(script?.title ?? "koma");
   const extension = page?.url?.match(/\.(png|jpe?g|webp)(\?|$)/i)?.[1] ?? "png";
   const firstDrawFailed = Boolean(project.error) && !version;
@@ -157,9 +159,10 @@ export function Workspace({ project }: { project: Project }) {
           <FilmScreen
             pageUrl={page?.url}
             film={film}
-            needsColour={project.style !== "colour"}
+            options={options}
             fileName={`${name}-film.mp4`}
-            onAnimate={() => void animate(project.id)}
+            onOptions={(next) => patchProject(project.id, (p) => ({ ...p, filmOptions: next }))}
+            onAnimate={() => void animate(project.id, options)}
           />
         </div>
 

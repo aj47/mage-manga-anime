@@ -7,14 +7,12 @@
  *   pnpm bakeoff pages [model...]            whole page in one image, per page model
  *   pnpm bakeoff panels                      character sheet, then one image per panel
  *   pnpm bakeoff edit <key> "<instruction>" [model]  edit an earlier page
- *   pnpm bakeoff colour <key> [model]         colourise a page as the video reference
  *   pnpm bakeoff keyframes <key> [model]      each panel redrawn as a 16:9 anime frame
- *   pnpm bakeoff film <key> [model...]       page as reference, one clip per video model
  *   pnpm bakeoff shots <panel|all> <model...>  keyframes animated as first frames, one clip per shot
  *   pnpm bakeoff multi <model...>            one multi-shot clip with all keyframes as references
  *   pnpm bakeoff report                      rebuild bakeoff/out/index.html
  *
- * Options: --seconds 10  --res draft|<token>  --max-gems 3000 (stop before a stage if the balance
+ * Options: --seconds 10  --res draft|<token>  --lang Japanese  --format 9:16  --tag name  --max-gems 3000 (stop before a stage if the balance
  * would fall below what is left after this many gems).
  */
 import fs from "node:fs";
@@ -46,8 +44,12 @@ const flag = (name: string, fallback?: string) => {
 };
 const seconds = flag("seconds", "10")!;
 const res = flag("res");
-const maxGems = Number(flag("max-gems", "20000"));
-void maxGems;
+const maxGems = Number(flag("max-gems", "50000"));
+const kfFlag = flag("kf", "nano-banana-3")!;
+const pageFlag = flag("page", "page-gpt-image-2.6")!;
+const langFlag = flag("lang", "English")!;
+const formatFlag = flag("format", "16:9")!;
+const tagFlag = flag("tag", "")!;
 const [stage, ...rest] = args;
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -133,7 +135,8 @@ img,video{width:100%;border-radius:4px;background:#000}pre{white-space:pre-wrap;
 
 async function main() {
   const { PAGE_MODELS, VIDEO_MODELS } = await import("../lib/models");
-  const { pagePrompt, editPrompt, colourPrompt, keyframePrompt, shotPrompt, keyframeFilmPrompt } = await import("../lib/prompts");
+  const { pagePrompt, editPrompt, keyframePrompt } = await import("../lib/prompts");
+  const { writeFilmPrompt } = await import("../lib/director");
   const { getStyle, LAYOUTS } = await import("../lib/styles");
   const loadScript = () => JSON.parse(fs.readFileSync(SCRIPT, "utf8")) as { style: string; script: import("../lib/types").Script };
 
@@ -160,11 +163,6 @@ async function main() {
     if (!source?.url) throw new Error(`no result named ${rest[0]}`);
     const m = rest[2] ?? (PAGE_MODELS[source.model] ? source.model : "nano-banana-3");
     await run(`edit-${rest[0]}-by-${m}`, "edit", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: editPrompt(rest[1]), image: source.url });
-  } else if (stage === "colour") {
-    const source = results.find((r) => r.key === rest[0]);
-    if (!source?.url) throw new Error(`no result named ${rest[0]}`);
-    const m = rest[1] ?? "nano-banana-3";
-    await run(`colour-${rest[0]}-by-${m}`, "colour", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: colourPrompt(script, style), image: source.url });
   } else if (stage === "keyframes") {
     // keyframes <pageKey> [model]: each panel of a page redrawn as a 16:9 anime frame.
     const source = results.find((r) => r.key === rest[0]);
@@ -201,35 +199,10 @@ async function main() {
         });
       }),
     );
-  } else if (stage === "film") {
-    const source = results.find((r) => r.key === rest[0]);
-    if (!source?.url) throw new Error(`no result named ${rest[0]}`);
-    const models = rest.length > 1 ? rest.slice(1) : ["cherry-2"];
-    // The same shot list the app would write: the director reads the lettered page, even
-    // when the video reference is a colour key made from it (key "colour-<page>-by-<model>").
-    const lettered = results.find((r) => r.key === rest[0].replace(/^colour-(.*)-by-.*$/, "$1")) ?? source;
-    const { writeFilmPrompt } = await import("../lib/director");
-    const prompts = new Map<string, Promise<string>>();
-    const promptFor = (length: string) =>
-      prompts.get(length) ?? prompts.set(length, writeFilmPrompt(script, style, lettered.url!, Number(length))).get(length)!;
-    await Promise.all(
-      models.map(async (m) => {
-        const v = VIDEO_MODELS[m];
-        const length = v.durations.includes(Number(seconds)) ? seconds : String(v.durations.find((d) => d >= Number(seconds)) ?? v.durations.at(-1));
-        const resolution = res === "draft" ? v.draft : (res ?? v.params.resolution);
-        return run(`film-${rest[0]}-${m}-${length}s-${resolution}`, "film", m, v.architecture, {
-          ...v.params,
-          resolution,
-          duration: length,
-          image: source.url,
-          prompt: await promptFor(length),
-        });
-      }),
-    );
   } else if (stage === "shots") {
     // shots <panel|all> <model...>: animate keyframes as first frames, one clip per shot.
     const frames = rest[0] === "all" ? script.panels.map((_, i) => i) : [Number(rest[0]) - 1];
-    const kf = flag("kf", "nano-banana-3");
+    const kf = kfFlag;
     await Promise.all(
       rest.slice(1).flatMap((m) =>
         frames.map((i) => {
@@ -243,28 +216,34 @@ async function main() {
             resolution,
             duration: length,
             first_image: frame.url,
-            prompt: shotPrompt(script, style, i),
+            prompt: `${script.panels[i].motion}${script.panels[i].dialogue.map((d) => ` ${d.speaker} says: "${d.line}"`).join("")}\n${getStyle(style).anime}. Hand-drawn 2D anime with real character animation: bodies change pose, faces act, hair and clothes follow through, effects are animated, the camera moves. Never a still drawing with sliding layers.`,
           });
         }),
       ),
     );
   } else if (stage === "multi") {
     // multi <model...>: one multi-shot clip with every keyframe as a reference image.
-    const kf = flag("kf", "nano-banana-3");
+    const kf = kfFlag;
     const frames = script.panels.map((_, i) => results.find((r) => r.key === `kf-${kf}-${i + 1}`)?.url);
     if (frames.some((f) => !f)) throw new Error("run keyframes first");
+    // --page <key> gives the director the lettered page, as the app does; --lang sets the voices.
+    const page = results.find((r) => r.key === pageFlag);
+    const language = langFlag;
+    const format = formatFlag;
+    const tag = tagFlag;
     await Promise.all(
-      rest.map((m) => {
+      rest.map(async (m) => {
         const v = VIDEO_MODELS[m];
         const resolution = res === "draft" ? v.draft : (res ?? v.params.resolution);
         const length = String(v.durations.find((d) => d >= Number(seconds)) ?? v.durations.at(-1));
-        return run(`multi-${m}-${length}s-${resolution}`, "multi", m, v.architecture, {
+        return run(`multi-${m}-${length}s-${resolution}${tag ? `-${tag}` : ""}`, "multi", m, v.architecture, {
           ...v.params,
+          aspect_ratio: format,
           resolution,
           duration: length,
           image: frames[0],
           additional_images: frames.slice(1),
-          prompt: keyframeFilmPrompt(script, style, Number(length)),
+          prompt: await writeFilmPrompt(script, style, page?.url ?? "", Number(length), language),
         });
       }),
     );

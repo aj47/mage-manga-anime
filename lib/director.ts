@@ -1,4 +1,4 @@
-import { filmPrompt, filmRules } from "./prompts";
+import { filmOpening, filmPrompt } from "./prompts";
 import { getStyle } from "./styles";
 import { ScriptSchema, type Script } from "./types";
 
@@ -94,20 +94,29 @@ export async function writeScript(idea: string, styleId: string): Promise<Script
   throw lastError;
 }
 
-const FILM_SYSTEM = `You are an anime director. You are given a finished manga page and its script. Write the text prompt for a reference-to-video model that receives the same page as its reference image and renders one continuous clip with sound.
+const FILM_SYSTEM = `You are an anime director. You are given a finished manga page and its script. A video model will animate it as one clip with sound. It receives one clean keyframe per panel as reference images, numbered in reading order, plus the prompt you write.
 
-The page is the source of truth: describe what is actually drawn, in reading order, even where it differs from the script.
+The lettered page is the source of truth for the story and the dialogue, even where it differs from the script.
 
 Write, in this order:
 1. The opening paragraph you are given, unchanged.
-2. One numbered shot per panel with a time range, the ranges adding up exactly to the clip length. For each: framing and camera move, what the characters do, and any spoken line in double quotes with the speaker's name and tone of voice. Give important beats more time.
-3. One closing line of sound design: ambience, effects, music.
+2. One numbered shot per panel, each starting "Shot N (start to end seconds) opens on reference image N." The time ranges add up exactly to the clip length; give the important beats more time.
+3. One closing line of sound design (ambience, effects, music) that ends with "No other spoken lines."
 
-Describe characters by their visible traits as well as their names, since the video model only knows what it sees, and name their colours (hair, eyes, skin, clothes) from the script so a black-and-white page is coloured consistently. Include every line of dialogue that is lettered on the page. Keep it under 2000 characters. Return only the prompt.`;
+How to write a shot:
+- Describe what moves and changes. Do not describe what the keyframe already shows.
+- One clear action and one camera move per shot.
+- Write the body mechanics: anticipation, the action, the contact or peak, the follow-through, then a held pose.
+- Use animation language where it fits: a burst of fluid full animation then a held frame, an arm that smears across a swing, a single high-contrast impact frame, hair and cloth that settle late.
+- Real time, no slow motion, unless the script asks for it.
+- Never write "subtle", "gentle", "parallax", or a camera move over a pose that does not change.
+- At most one spoken line per shot. Give it as: NAME says, in a few words of tone: "line". Include every line lettered on the page. If the dialogue language is not English, translate each line into natural spoken lines in that language and write them in its own script.
+
+Keep it under 2200 characters. Return only the prompt.`;
 
 /** Looks at the finished page and writes the shot list. Falls back to a script-only prompt. */
-export async function writeFilmPrompt(script: Script, styleId: string, pageUrl: string, seconds: number) {
-  const fallback = filmPrompt(script, styleId, seconds);
+export async function writeFilmPrompt(script: Script, styleId: string, pageUrl: string, seconds: number, language: string) {
+  const fallback = filmPrompt(script, styleId, seconds, language);
   if (!pageUrl.startsWith("https://")) return fallback;
   try {
     const text = await chat(
@@ -115,13 +124,13 @@ export async function writeFilmPrompt(script: Script, styleId: string, pageUrl: 
       [
         {
           type: "text",
-          text: `Clip length: ${seconds} seconds.\n\nOpening paragraph:\n${filmRules(getStyle(styleId).anime, seconds)}\n\nScript:\n${JSON.stringify(script)}`,
+          text: `Clip length: ${seconds} seconds. Dialogue language: ${language}.\n\nOpening paragraph:\n${filmOpening(styleId, seconds, script.panels.length, language)}\n\nScript:\n${JSON.stringify(script)}`,
         },
         { type: "image_url", image_url: { url: pageUrl } },
       ],
       4000,
     );
-    return text.length > 200 && text.length < 3500 ? text : fallback;
+    return text.length > 200 && text.length < 4000 ? text : fallback;
   } catch {
     return fallback;
   }

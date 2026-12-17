@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FilmOptions } from "./film";
 
 /** The one-page script the director writes from the user's idea. */
 export const ScriptSchema = z.object({
@@ -51,13 +52,18 @@ export interface PageVersion {
   createdAt: number;
 }
 
+export interface Keyframe {
+  requestId: string;
+  url?: string;
+}
+
+/**
+ * A film is made in three steps, and these fields record how far it got:
+ * keyframes (each panel redrawn as an anime frame), the shot list, then the animation.
+ */
 export interface Film {
-  /**
-   * The colour key: the page colourised as the video model's reference. A film goes
-   * colour key, then shot list, then animation; these fields record how far it got.
-   */
-  colourRequestId?: string;
-  colourUrl?: string;
+  options: FilmOptions;
+  keyframes: Keyframe[];
   requestId: string;
   status: "pending" | "ready" | "failed";
   url?: string;
@@ -75,6 +81,7 @@ export interface Project {
   currentVersionId?: string;
   /** One film per page version, keyed by version id. */
   films: Record<string, Film>;
+  filmOptions?: FilmOptions;
   error?: string;
   createdAt: number;
 }
