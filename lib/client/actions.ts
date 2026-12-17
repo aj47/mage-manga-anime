@@ -1,7 +1,7 @@
 "use client";
 
 import type { FilmOptions } from "../film";
-import type { Script } from "../types";
+import type { Project, Script, Sheet } from "../types";
 import { ApiError, post, waitForJob } from "./api";
 import { addProject, currentVersion, getProject, patchFilm, patchProject, patchVersion } from "./store";
 
@@ -11,10 +11,96 @@ const message = (error: unknown) => (error instanceof ApiError ? error.message :
 /** Request ids already being polled, so a reload or re-render never polls one twice. */
 const tracking = new Set<string>();
 
-export async function startProject(idea: string, style: string) {
+/** With `review`, the flow stops at the storyboard so it can be edited before any art is drawn. */
+export async function startProject(idea: string, style: string, review = false) {
   const id = uid();
-  addProject({ id, idea, style, versions: [], films: {}, createdAt: Date.now() });
+  addProject({ id, idea, style, review, versions: [], films: {}, createdAt: Date.now() });
   await writeScript(id);
+}
+
+/** The characters that have a finished design sheet, as the references sent with a draw. */
+function designed(project: Project) {
+  return (project.script?.characters ?? []).flatMap((character, index) => {
+    const url = project.sheets?.[index]?.url;
+    return url ? [{ name: character.name, url }] : [];
+  });
+}
+
+/** Fingerprint of what a page is drawn from, to tell when the storyboard has moved on. */
+export function drawKey(project: Project) {
+  const text = JSON.stringify([project.script, designed(project)]);
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  return String(hash);
+}
+
+/** Applies an edit to the script, and optionally to the rest of the project in the same write. */
+export function editScript(projectId: string, change: (script: Script) => Script, also?: (project: Project) => Project) {
+  patchProject(projectId, (p) => {
+    if (!p.script) return p;
+    const next = { ...p, script: change(p.script) };
+    return also ? also(next) : next;
+  });
+}
+
+function setSheet(projectId: string, index: number, sheet: Sheet | null) {
+  patchProject(projectId, (p) => {
+    const sheets = Array.from({ length: p.script?.characters.length ?? 0 }, (_, i) => p.sheets?.[i] ?? null);
+    sheets[index] = sheet;
+    return { ...p, sheets };
+  });
+}
+
+/**
+ * Draws a character's design sheet, from their written look or from an uploaded picture.
+ * With a picture, the server also rewrites the look to match it.
+ */
+export async function designCharacter(projectId: string, index: number, image?: string) {
+  const character = getProject(projectId)?.script?.characters[index];
+  if (!character) return;
+  setSheet(projectId, index, { requestId: "", status: "pending" });
+  try {
+    const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", {
+      name: character.name.trim() || "Character",
+      look: character.look,
+      image,
+    });
+    if (image) {
+      editScript(projectId, (s) => ({ ...s, characters: s.characters.map((c, i) => (i === index ? { ...c, look } : c)) }));
+    }
+    setSheet(projectId, index, { requestId, status: "pending" });
+    await trackSheet(projectId, index, requestId);
+  } catch (error) {
+    setSheet(projectId, index, { requestId: "", status: "failed", error: message(error) });
+  }
+}
+
+async function trackSheet(projectId: string, index: number, requestId: string) {
+  if (tracking.has(requestId)) return;
+  tracking.add(requestId);
+  try {
+    const job = await waitForJob(requestId, "image");
+    // The cast may have been reordered while this was drawn; find the sheet by its request.
+    const at = getProject(projectId)?.sheets?.findIndex((sheet) => sheet?.requestId === requestId) ?? -1;
+    if (at < 0) return;
+    setSheet(
+      projectId,
+      at,
+      job.status === "completed" && job.url
+        ? { requestId, status: "ready", url: job.url }
+        : { requestId, status: "failed", error: job.error?.message ?? "The design could not be drawn. Try again." },
+    );
+  } catch (error) {
+    setSheet(projectId, index, { requestId, status: "failed", error: message(error) });
+  } finally {
+    tracking.delete(requestId);
+  }
+}
+
+/** Ends the storyboard review and draws the first page. */
+export async function approveStoryboard(projectId: string) {
+  patchProject(projectId, (p) => ({ ...p, review: false }));
+  await drawPage(projectId, "First draft");
 }
 
 export async function writeScript(projectId: string) {
@@ -26,7 +112,7 @@ export async function writeScript(projectId: string) {
   try {
     const { script } = await post<{ script: Script }>("/api/script", { idea: project.idea, style: project.style });
     patchProject(projectId, (p) => ({ ...p, script }));
-    await drawPage(projectId, "First draft");
+    if (!getProject(projectId)?.review) await drawPage(projectId, "First draft");
   } catch (error) {
     patchProject(projectId, (p) => ({ ...p, error: message(error) }));
   } finally {
@@ -43,13 +129,17 @@ export async function drawPage(projectId: string, note: string, instruction?: st
   patchProject(projectId, (p) => ({
     ...p,
     error: undefined,
-    versions: [...p.versions, { id: versionId, requestId: "", note, status: "pending", createdAt: Date.now() }],
+    versions: [
+      ...p.versions,
+      { id: versionId, requestId: "", note, status: "pending", drawnFrom: drawKey(project), createdAt: Date.now() },
+    ],
     currentVersionId: versionId,
   }));
   try {
     const { requestId } = await post<{ requestId: string }>("/api/page", {
       script: project.script,
       style: project.style,
+      sheets: designed(project),
       edit: instruction && base?.url ? { imageUrl: base.url, instruction } : undefined,
     });
     patchVersion(projectId, versionId, { requestId });
@@ -130,9 +220,14 @@ async function produceFilm(projectId: string, versionId: string) {
     let film = project?.films[versionId];
     if (!project?.script || !version?.url || !film) return;
     const input = { script: project.script, style: project.style, pageUrl: version.url };
+    const sheets = designed(project);
 
     if (!film.keyframes.length) {
-      const { requestIds } = await post<{ requestIds: string[] }>("/api/keyframes", { ...input, format: film.options.format });
+      const { requestIds } = await post<{ requestIds: string[] }>("/api/keyframes", {
+        ...input,
+        sheets,
+        format: film.options.format,
+      });
       patchFilm(projectId, versionId, { keyframes: requestIds.map((requestId) => ({ requestId })) });
       film = getProject(projectId)?.films[versionId];
       if (!film) return;
@@ -207,6 +302,11 @@ export function resume(projectId: string) {
     if (!project.error) void writeScript(projectId);
     return;
   }
+  (project.sheets ?? []).forEach((sheet, index) => {
+    if (sheet?.status !== "pending") return;
+    if (sheet.requestId) void trackSheet(projectId, index, sheet.requestId);
+    else setSheet(projectId, index, null);
+  });
   for (const version of project.versions) {
     if (version.status !== "pending") continue;
     if (version.requestId) void trackVersion(projectId, version.id, version.requestId);

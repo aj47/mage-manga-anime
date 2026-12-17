@@ -41,9 +41,19 @@ export interface Job {
   error?: { code: string; message: string };
 }
 
+/** A character's design sheet: three views of the character, used as a reference image. */
+export interface Sheet {
+  requestId: string;
+  status: "pending" | "ready" | "failed";
+  url?: string;
+  error?: string;
+}
+
 export interface PageVersion {
   id: string;
   requestId: string;
+  /** Fingerprint of the storyboard and cast this version was drawn from. */
+  drawnFrom?: string;
   /** What produced this version: "First draft", "Redraw", or the edit instruction. */
   note: string;
   status: "pending" | "ready" | "failed";
@@ -77,6 +87,10 @@ export interface Project {
   idea: string;
   style: string;
   script?: Script;
+  /** True while the user is reviewing the storyboard before the first page is drawn. */
+  review?: boolean;
+  /** Design sheets, in the same order as `script.characters`. */
+  sheets?: (Sheet | null)[];
   versions: PageVersion[];
   currentVersionId?: string;
   /** One film per page version, keyed by version id. */

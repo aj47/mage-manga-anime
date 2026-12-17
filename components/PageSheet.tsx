@@ -1,7 +1,8 @@
 "use client";
 
-import { RotateCw } from "lucide-react";
-import { useState } from "react";
+import { Maximize2, RotateCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { findPanels, type PanelBox } from "@/lib/client/panels";
 import { LAYOUTS } from "@/lib/styles";
 import type { PageVersion, Script } from "@/lib/types";
 import { Elapsed } from "./Elapsed";
@@ -12,21 +13,41 @@ interface Props {
   /** The last finished page, shown under an edit while the new one is drawn. */
   previousUrl?: string;
   since: number;
+  /** True while the storyboard is being reviewed: nothing is being drawn yet. */
+  review?: boolean;
   error?: string;
   onRetry: () => void;
+  /** The panel picked as the target of the next edit, and the callback that picks one. */
+  target?: number;
+  onTarget?: (target: { index: number; box: PanelBox } | null) => void;
 }
 
 /**
  * The manga page. Until the drawing arrives it shows the storyboard: the script's panels
  * laid out as rough boxes with their captions, the way an editor's draft looks.
  */
-export function PageSheet({ script, version, previousUrl, since, error, onRetry }: Props) {
+export function PageSheet({ script, version, previousUrl, since, review, error, onRetry, target, onTarget }: Props) {
   const ready = version?.status === "ready" && version.url;
   // The drawing is revealed only once it has fully downloaded, never half-painted.
   const [loadedUrl, setLoadedUrl] = useState<string>();
   const shown = ready && loadedUrl === version.url;
-  const working = !shown && !error;
+  const working = !shown && !error && !review;
   const [zoomed, setZoomed] = useState(false);
+
+  // Panels are found from the page's own pixels once it is on screen, so each can be clicked.
+  const [found, setFound] = useState<{ url: string; boxes: PanelBox[] }>();
+  const shownUrl = shown ? version.url : undefined;
+  useEffect(() => {
+    if (!shownUrl) return;
+    let current = true;
+    findPanels(shownUrl)
+      .then((boxes) => current && setFound({ url: shownUrl, boxes }))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [shownUrl]);
+  const boxes = found && found.url === shownUrl ? found.boxes : [];
 
   return (
     <figure className="relative aspect-[2/3] w-full overflow-hidden rounded-sm bg-paper text-ink shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]">
@@ -37,9 +58,41 @@ export function PageSheet({ script, version, previousUrl, since, error, onRetry 
           src={version.url}
           alt={script ? `Manga page: ${script.title}` : "Manga page"}
           onLoad={() => setLoadedUrl(version.url)}
-          onClick={() => setZoomed(true)}
-          className={`absolute inset-0 z-10 size-full cursor-zoom-in object-contain transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 z-10 size-full object-contain transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}
         />
+      )}
+      {shown &&
+        onTarget &&
+        boxes.map((box, index) => (
+          <button
+            key={index}
+            type="button"
+            aria-label={`Change panel ${index + 1}`}
+            aria-pressed={target === index}
+            onClick={() => onTarget(target === index ? null : { index, box })}
+            style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }}
+            className={`group absolute z-20 outline-offset-[-3px] transition ${
+              target === index ? "outline-[3px] outline-seal" : "outline-seal/70 hover:outline-[3px]"
+            }`}
+          >
+            <span
+              className={`absolute left-1.5 top-1.5 rounded-full bg-seal px-2 py-0.5 text-xs font-medium text-white transition ${
+                target === index ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              }`}
+            >
+              {target === index ? `Panel ${index + 1} selected` : `Change panel ${index + 1}`}
+            </span>
+          </button>
+        ))}
+      {shown && (
+        <button
+          type="button"
+          aria-label="View the page full size"
+          onClick={() => setZoomed(true)}
+          className="absolute bottom-2 right-2 z-30 rounded-full bg-ink/80 p-2 text-paper opacity-70 transition hover:opacity-100"
+        >
+          <Maximize2 className="size-4" />
+        </button>
       )}
       {zoomed && ready && (
         <button

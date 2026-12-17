@@ -94,6 +94,19 @@ export async function writeScript(idea: string, styleId: string): Promise<Script
   throw lastError;
 }
 
+/** Writes a character's look from an uploaded picture, so the script matches the design sheet. */
+export async function describeCharacter(image: string) {
+  return chat(
+    "You write character descriptions for a manga artist. Describe the main subject of the picture as a character that can be redrawn identically: apparent age, build, hair style and colour, eye colour, skin tone, outfit, and one distinguishing feature. One sentence of at most 45 words. Do not name or identify anyone. Return only the description.",
+    [
+      { type: "text", text: "Describe this character." },
+      { type: "image_url", image_url: { url: image } },
+    ],
+    600,
+    process.env.DIRECTOR_SCRIPT_MODEL,
+  );
+}
+
 const FILM_SYSTEM = `You are an anime director. You are given a finished manga page and its script. A video model will animate it as one clip with sound. It receives one clean keyframe per panel as reference images, numbered in reading order, plus the prompt you write.
 
 The lettered page is the source of truth for the story and the dialogue, even where it differs from the script.

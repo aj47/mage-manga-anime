@@ -1,15 +1,18 @@
 "use client";
 
-import { ArrowUp, Download, RotateCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { animate, drawPage, resume, writeScript } from "@/lib/client/actions";
+import { ArrowRight, ArrowUp, Download, RotateCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { animate, approveStoryboard, drawKey, drawPage, resume, writeScript } from "@/lib/client/actions";
 import { downloadUrl } from "@/lib/client/api";
+import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { currentVersion, patchProject } from "@/lib/client/store";
 import { DEFAULT_FILM_OPTIONS } from "@/lib/film";
 import { getStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
+import { CastEditor } from "./CastEditor";
 import { FilmScreen } from "./FilmScreen";
 import { PageSheet } from "./PageSheet";
+import { StoryboardEditor } from "./StoryboardEditor";
 
 const slug = (text: string) =>
   text
@@ -17,8 +20,12 @@ const slug = (text: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "koma";
 
+const heading = "text-sm font-medium uppercase tracking-[0.2em] text-fog";
+
 export function Workspace({ project }: { project: Project }) {
   const [instruction, setInstruction] = useState("");
+  const [target, setTarget] = useState<{ index: number; box: PanelBox } | null>(null);
+  const refineInput = useRef<HTMLInputElement>(null);
   useEffect(() => resume(project.id), [project.id]);
 
   const { script } = project;
@@ -31,12 +38,19 @@ export function Workspace({ project }: { project: Project }) {
   const name = slug(script?.title ?? "koma");
   const extension = page?.url?.match(/\.(png|jpe?g|webp)(\?|$)/i)?.[1] ?? "png";
   const firstDrawFailed = Boolean(project.error) && !version;
+  const reviewing = Boolean(project.review && script && !version);
+  const designing = (project.sheets ?? []).some((sheet) => sheet?.status === "pending");
+  // The storyboard or cast has been edited since this page was drawn.
+  const stale = Boolean(page?.drawnFrom && script && page.drawnFrom !== drawKey(project));
 
   const refine = () => {
     const text = instruction.trim();
     if (!text || !page) return;
     setInstruction("");
-    void drawPage(project.id, text, text);
+    setTarget(null);
+    if (!target) return void drawPage(project.id, text, text);
+    const where = `${describeBox(target.box)}, panel ${target.index + 1} in reading order`;
+    void drawPage(project.id, `Panel ${target.index + 1}: ${text}`, `In ${where}: ${text}`);
   };
 
   return (
@@ -56,14 +70,20 @@ export function Workspace({ project }: { project: Project }) {
         <p className="mt-4 max-w-2xl text-lg text-fog">{script?.logline ?? project.idea}</p>
       </header>
 
-      <section aria-label="Manga page" className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+      <section aria-label="Manga page" className="lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start">
         <PageSheet
           script={script}
           version={version}
           previousUrl={previous?.url}
           since={version?.createdAt ?? project.createdAt}
+          review={reviewing}
           error={firstDrawFailed ? project.error : undefined}
           onRetry={() => (script ? void drawPage(project.id, "First draft") : void writeScript(project.id))}
+          target={target?.index}
+          onTarget={(next) => {
+            setTarget(next);
+            if (next) refineInput.current?.focus();
+          }}
         />
 
         {project.error && !firstDrawFailed && (
@@ -79,53 +99,75 @@ export function Workspace({ project }: { project: Project }) {
           </p>
         )}
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            refine();
-          }}
-          className="mt-4 flex items-center gap-2 rounded-full border border-ash bg-coal py-1.5 pl-5 pr-1.5 transition focus-within:border-fog"
-        >
-          <input
-            value={instruction}
-            onChange={(event) => setInstruction(event.target.value)}
-            disabled={!page}
-            maxLength={400}
-            placeholder="Describe a change to the page"
-            aria-label="Describe a change to the page"
-            className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-fog/60 disabled:opacity-50"
-          />
-          <button
-            type="submit"
-            disabled={!page || !instruction.trim()}
-            aria-label="Apply change"
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
-          >
-            <ArrowUp className="size-4" />
-          </button>
-        </form>
-
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            disabled={!page}
-            onClick={() => void drawPage(project.id, "Redraw")}
-            className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition enabled:hover:border-fog disabled:opacity-40"
-          >
-            <RotateCw className="size-4" />
-            Redraw
-          </button>
-          {page?.url && (
-            <a
-              href={downloadUrl(page.url, `${name}-page.${extension}`)}
-              download={`${name}-page.${extension}`}
-              className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+        {reviewing ? (
+          <p className="mt-4 text-sm text-fog">
+            This is the storyboard. Change the cast and any panel on the right, then draw the page.
+          </p>
+        ) : (
+          <>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                refine();
+              }}
+              className="mt-4 flex items-center gap-2 rounded-full border border-ash bg-coal py-1.5 pl-2 pr-1.5 transition focus-within:border-fog"
             >
-              <Download className="size-4" />
-              Download page
-            </a>
-          )}
-        </div>
+              {target && (
+                <button
+                  type="button"
+                  title="Apply to the whole page instead"
+                  onClick={() => setTarget(null)}
+                  className="flex shrink-0 items-center gap-1 rounded-full bg-seal py-1 pl-2.5 pr-1.5 text-xs font-medium text-white"
+                >
+                  Panel {target.index + 1}
+                  <X className="size-3.5" />
+                </button>
+              )}
+              <input
+                ref={refineInput}
+                value={instruction}
+                onChange={(event) => setInstruction(event.target.value)}
+                disabled={!page}
+                maxLength={400}
+                placeholder={target ? `Change panel ${target.index + 1}` : "Describe a change, or click a panel"}
+                aria-label="Describe a change to the page"
+                className="min-w-0 flex-1 bg-transparent py-1.5 pl-3 outline-none placeholder:text-fog/60 disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={!page || !instruction.trim()}
+                aria-label="Apply change"
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
+              >
+                <ArrowUp className="size-4" />
+              </button>
+            </form>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!page}
+                onClick={() => void drawPage(project.id, stale ? "Redraw from storyboard" : "Redraw")}
+                className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition disabled:opacity-40 ${
+                  stale ? "border-seal bg-seal text-white" : "border-ash enabled:hover:border-fog"
+                }`}
+              >
+                <RotateCw className="size-4" />
+                {stale ? "Redraw with your changes" : "Redraw"}
+              </button>
+              {page?.url && (
+                <a
+                  href={downloadUrl(page.url, `${name}-page.${extension}`)}
+                  download={`${name}-page.${extension}`}
+                  className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+                >
+                  <Download className="size-4" />
+                  Download page
+                </a>
+              )}
+            </div>
+          </>
+        )}
 
         {project.versions.length > 1 && (
           <ol aria-label="Versions" className="mt-5 flex gap-2.5 overflow-x-auto pb-1">
@@ -136,7 +178,10 @@ export function Workspace({ project }: { project: Project }) {
                   title={v.note}
                   aria-label={`Version ${index + 1}: ${v.note}`}
                   aria-current={v.id === version?.id}
-                  onClick={() => patchProject(project.id, (p) => ({ ...p, currentVersionId: v.id }))}
+                  onClick={() => {
+                    setTarget(null);
+                    patchProject(project.id, (p) => ({ ...p, currentVersionId: v.id }));
+                  }}
                   className={`tone relative block aspect-[2/3] w-12 overflow-hidden rounded-sm bg-paper outline-2 outline-offset-2 transition ${
                     v.id === version?.id ? "outline-seal" : "opacity-60 outline-transparent hover:opacity-100"
                   }`}
@@ -154,8 +199,31 @@ export function Workspace({ project }: { project: Project }) {
         )}
       </section>
 
-      <section aria-label="Anime film" className="lg:col-start-2">
-        <div>
+      {reviewing ? (
+        <section aria-label="Storyboard" className="lg:col-start-2">
+          <h2 className={heading}>Cast</h2>
+          <div className="mt-3">
+            <CastEditor project={project} />
+          </div>
+          <h2 className={`${heading} mt-8`}>Storyboard</h2>
+          <div className="mt-3">
+            <StoryboardEditor project={project} />
+          </div>
+          <div className="sticky bottom-0 -mx-2 mt-6 flex items-center justify-end gap-4 bg-gradient-to-t from-ink via-ink to-transparent px-2 pb-4 pt-8">
+            {designing && <span className="text-sm text-fog">Finishing the character designs</span>}
+            <button
+              type="button"
+              disabled={designing}
+              onClick={() => void approveStoryboard(project.id)}
+              className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
+            >
+              Draw the page
+              <ArrowRight className="size-4" />
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section aria-label="Anime film" className="lg:col-start-2">
           <FilmScreen
             pageUrl={page?.url}
             film={film}
@@ -164,33 +232,26 @@ export function Workspace({ project }: { project: Project }) {
             onOptions={(next) => patchProject(project.id, (p) => ({ ...p, filmOptions: next }))}
             onAnimate={() => void animate(project.id, options)}
           />
-        </div>
 
-        {script && (
-          <details className="group mt-8 border-t border-ash pt-4">
-            <summary className="cursor-pointer list-none text-sm font-medium uppercase tracking-[0.2em] text-fog transition hover:text-paper">
-              Script <span className="group-open:hidden">+</span>
-              <span className="hidden group-open:inline">−</span>
-            </summary>
-            <ol className="mt-4 space-y-4">
-              {script.panels.map((panel, index) => (
-                <li key={index} className="grid grid-cols-[2rem_1fr] text-sm">
-                  <span className="font-display text-xl text-ash">{index + 1}</span>
-                  <div>
-                    <p className="text-xs uppercase tracking-wider text-fog">{panel.shot}</p>
-                    <p className="mt-1">{panel.description}</p>
-                    {panel.dialogue.map((d, i) => (
-                      <p key={i} className="mt-1 text-fog">
-                        {d.speaker}: “{d.line}”
-                      </p>
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </details>
-        )}
-      </section>
+          {script && (
+            <details className="group mt-8 border-t border-ash pt-4">
+              <summary className={`${heading} cursor-pointer list-none transition hover:text-paper`}>
+                Cast and storyboard <span className="group-open:hidden">+</span>
+                <span className="hidden group-open:inline">−</span>
+              </summary>
+              <p className="mt-3 text-sm text-fog">
+                Edit anything here, then redraw the page to see it. The film follows the page.
+              </p>
+              <div className="mt-4">
+                <CastEditor project={project} />
+              </div>
+              <div className="mt-4">
+                <StoryboardEditor project={project} />
+              </div>
+            </details>
+          )}
+        </section>
+      )}
     </main>
   );
 }

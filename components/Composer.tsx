@@ -17,8 +17,8 @@ export function Composer({ recents }: { recents: Project[] }) {
   const [idea, setIdea] = useState("");
   const [style, setStyle] = useState<string>(STYLES[0].id);
   const ready = idea.trim().length >= 3;
-  const submit = () => {
-    if (ready) void startProject(idea.trim(), style);
+  const submit = (review = false) => {
+    if (ready) void startProject(idea.trim(), style, review);
   };
 
   return (
@@ -74,14 +74,25 @@ export function Composer({ recents }: { recents: Project[] }) {
               </button>
             ))}
           </div>
-          <button
-            type="submit"
-            disabled={!ready}
-            className="flex items-center gap-2 rounded-full bg-seal px-5 py-2.5 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
-          >
-            Draw the page
-            <ArrowRight className="size-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!ready}
+              title="Edit the cast and every panel before anything is drawn"
+              onClick={() => submit(true)}
+              className="rounded-full px-4 py-2.5 text-sm text-fog transition enabled:hover:text-paper disabled:opacity-40"
+            >
+              Storyboard first
+            </button>
+            <button
+              type="submit"
+              disabled={!ready}
+              className="flex items-center gap-2 rounded-full bg-seal px-5 py-2.5 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
+            >
+              Draw the page
+              <ArrowRight className="size-4" />
+            </button>
+          </div>
         </div>
       </form>
 

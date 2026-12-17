@@ -17,9 +17,10 @@ export const POST = handler(
     style: z.string().max(20),
     pageUrl: z.string().max(600),
     format: z.enum(["16:9", "9:16"]),
+    sheets: z.array(z.object({ name: z.string().max(40), url: z.string().max(600) })).max(4).default([]),
     panels: z.array(z.number().int().min(0).max(7)).max(8).optional(),
   }),
-  async ({ script, style, pageUrl, format, panels }) => {
+  async ({ script, style, pageUrl, format, sheets, panels }) => {
     const model = keyframeModel();
     const indexes = panels ?? script.panels.map((_, i) => i);
     const jobs = await Promise.all(
@@ -27,8 +28,9 @@ export const POST = handler(
         submit("image", model.architecture, {
           ...model.params,
           aspect_ratio: format,
-          prompt: keyframePrompt(script, style, i, format),
+          prompt: keyframePrompt(script, style, i, format, sheets.map((s) => s.name)),
           image: pageUrl,
+          ...(sheets.length ? { additional_images: sheets.map((s) => s.url) } : {}),
         }),
       ),
     );
