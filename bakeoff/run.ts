@@ -6,12 +6,12 @@
  *   pnpm bakeoff script "<idea>" [style]     write bakeoff/script.json with the director
  *   pnpm bakeoff pages [model...]            whole page in one image, per page model
  *   pnpm bakeoff panels                      character sheet, then one image per panel
- *   pnpm bakeoff edit <key> "<instruction>"  edit an earlier page
+ *   pnpm bakeoff edit <key> "<instruction>" [model]  edit an earlier page
  *   pnpm bakeoff film <key> [model...]       page as reference, one clip per video model
  *   pnpm bakeoff shots [model]               each panel image as a first frame (directed panels)
  *   pnpm bakeoff report                      rebuild bakeoff/out/index.html
  *
- * Options: --seconds 10  --res 480p  --max-gems 3000 (stop before a stage if the balance
+ * Options: --seconds 10  --res draft|<token>  --max-gems 3000 (stop before a stage if the balance
  * would fall below what is left after this many gems).
  */
 import fs from "node:fs";
@@ -126,7 +126,7 @@ img,video{width:100%;border-radius:4px;background:#000}pre{white-space:pre-wrap;
 
 async function main() {
   const { PAGE_MODELS, VIDEO_MODELS } = await import("../lib/models");
-  const { pagePrompt, editPrompt, filmPrompt } = await import("../lib/prompts");
+  const { pagePrompt, editPrompt } = await import("../lib/prompts");
   const { getStyle, LAYOUTS } = await import("../lib/styles");
   const loadScript = () => JSON.parse(fs.readFileSync(SCRIPT, "utf8")) as { style: string; script: import("../lib/types").Script };
 
@@ -151,8 +151,8 @@ async function main() {
   } else if (stage === "edit") {
     const source = results.find((r) => r.key === rest[0]);
     if (!source?.url) throw new Error(`no result named ${rest[0]}`);
-    const m = PAGE_MODELS[source.model] ? source.model : "nano-banana-3";
-    await run(`edit-${rest[0]}`, "edit", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: editPrompt(rest[1]), image: source.url });
+    const m = rest[2] ?? (PAGE_MODELS[source.model] ? source.model : "nano-banana-3");
+    await run(`edit-${rest[0]}-by-${m}`, "edit", m, PAGE_MODELS[m].architecture, { ...PAGE_MODELS[m].params, prompt: editPrompt(rest[1]), image: source.url });
   } else if (stage === "panels") {
     const m = PAGE_MODELS["nano-banana-3"];
     const look = getStyle(style).page;
@@ -178,16 +178,22 @@ async function main() {
     const source = results.find((r) => r.key === rest[0]);
     if (!source?.url) throw new Error(`no result named ${rest[0]}`);
     const models = rest.length > 1 ? rest.slice(1) : ["cherry-2"];
+    // The same shot list the app would write: the director reads the page first.
+    const { writeFilmPrompt } = await import("../lib/director");
+    const prompts = new Map<string, Promise<string>>();
+    const promptFor = (length: string) =>
+      prompts.get(length) ?? prompts.set(length, writeFilmPrompt(script, style, source.url!, Number(length))).get(length)!;
     await Promise.all(
-      models.map((m) => {
+      models.map(async (m) => {
         const v = VIDEO_MODELS[m];
         const length = v.durations.includes(Number(seconds)) ? seconds : String(v.durations.find((d) => d >= Number(seconds)) ?? v.durations.at(-1));
-        return run(`film-${rest[0]}-${m}-${length}s`, "film", m, v.architecture, {
+        const resolution = res === "draft" ? v.draft : (res ?? v.params.resolution);
+        return run(`film-${rest[0]}-${m}-${length}s-${resolution}`, "film", m, v.architecture, {
           ...v.params,
-          ...(res ? { resolution: res } : {}),
+          resolution,
           duration: length,
           image: source.url,
-          prompt: filmPrompt(script, style, Number(length)),
+          prompt: await promptFor(length),
         });
       }),
     );
@@ -200,7 +206,7 @@ async function main() {
         if (!panel?.url) return;
         return run(`shot-${i + 1}-${m}`, "shots", m, v.architecture, {
           ...v.params,
-          ...(res ? { resolution: res } : {}),
+          resolution: res === "draft" ? v.draft : (res ?? v.params.resolution),
           duration: String(v.durations[0] < 4 ? 4 : v.durations[0]),
           first_image: panel.url,
           prompt: `${getStyle(style).anime}. ${p.motion}${p.dialogue.map((d) => ` ${d.speaker} says: "${d.line}"`).join("")}`,

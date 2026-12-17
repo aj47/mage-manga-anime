@@ -56,5 +56,5 @@ Sound: voiced dialogue, fitting sound effects and a short score that builds to t
 
 export function filmRules(animeStyle: string, seconds: number) {
   return `Adapt the manga page in the reference image into one cohesive ${seconds}-second anime sequence: ${animeStyle}.
-Each panel becomes one shot, in reading order, with clean cuts between shots. Keep every character's design and outfit exactly as drawn on the page and consistent across all shots. Fully animated in colour: no manga panel borders, no speech bubbles, no on-screen text or captions, and never show the page itself.`;
+Each panel becomes one shot, in reading order, with clean cuts between shots. Keep every character's design and outfit exactly as drawn on the page and consistent across all shots. Treat the page as line art and storyboard, not as the colour palette: render fully coloured animation with natural skin tones, coloured hair, clothes and lighting, even where the page is black and white. No manga panel borders, no speech bubbles, no on-screen text or captions, and never show the page itself.`;
 }

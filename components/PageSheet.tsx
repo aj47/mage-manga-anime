@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
+import { useState } from "react";
 import { LAYOUTS } from "@/lib/styles";
 import type { PageVersion, Script } from "@/lib/types";
 import { Elapsed } from "./Elapsed";
@@ -21,19 +22,24 @@ interface Props {
  */
 export function PageSheet({ script, version, previousUrl, since, error, onRetry }: Props) {
   const ready = version?.status === "ready" && version.url;
-  const working = !ready && !error;
+  // The drawing is revealed only once it has fully downloaded, never half-painted.
+  const [loadedUrl, setLoadedUrl] = useState<string>();
+  const shown = ready && loadedUrl === version.url;
+  const working = !shown && !error;
 
   return (
     <figure className="relative aspect-[2/3] w-full overflow-hidden rounded-sm bg-paper text-ink shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]">
-      {ready ? (
+      {ready && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={version.url}
           src={version.url}
           alt={script ? `Manga page: ${script.title}` : "Manga page"}
-          className="size-full animate-rise object-contain"
+          onLoad={() => setLoadedUrl(version.url)}
+          className={`absolute inset-0 z-10 size-full object-contain transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}
         />
-      ) : previousUrl && !error ? (
+      )}
+      {shown ? null : previousUrl && !error ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={previousUrl} alt="" className="size-full object-contain opacity-40 blur-[2px]" />
       ) : (
@@ -41,10 +47,10 @@ export function PageSheet({ script, version, previousUrl, since, error, onRetry 
       )}
 
       {working && (
-        <figcaption className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-ink px-4 py-2.5 text-sm text-paper">
+        <figcaption className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between bg-ink px-4 py-2.5 text-sm text-paper">
           <span className="flex items-center gap-2.5">
             <span className="size-2 animate-pulse rounded-full bg-seal" />
-            {!script ? "Writing the script" : version?.note && previousUrl ? "Redrawing the page" : "Drawing the page"}
+            {!script ? "Writing the script" : ready ? "Developing" : previousUrl ? "Redrawing the page" : "Drawing the page"}
           </span>
           <Elapsed since={since} />
         </figcaption>

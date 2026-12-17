@@ -32,6 +32,8 @@ async function chat(system: string, user: string | Part[], maxTokens: number, mo
   });
   if (!res.ok) throw new Error(`Director returned ${res.status}`);
   const data = await res.json();
+  // A reply cut off by the token limit is worse than none: a shot list would lose its last lines.
+  if (data?.choices?.[0]?.finish_reason === "length") throw new Error("Director reply was cut off.");
   const text: unknown = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new Error("Director returned an empty reply.");
   return text.trim();
@@ -101,7 +103,7 @@ Write, in this order:
 2. One numbered shot per panel with a time range, the ranges adding up exactly to the clip length. For each: framing and camera move, what the characters do, and any spoken line in double quotes with the speaker's name and tone of voice. Give important beats more time.
 3. One closing line of sound design: ambience, effects, music.
 
-Describe characters by their visible traits as well as their names, since the video model only knows what it sees. Keep it under 1800 characters. Return only the prompt.`;
+Describe characters by their visible traits as well as their names, since the video model only knows what it sees, and name their colours (hair, eyes, skin, clothes) from the script so a black-and-white page is coloured consistently. Include every line of dialogue that is lettered on the page. Keep it under 2000 characters. Return only the prompt.`;
 
 /** Looks at the finished page and writes the shot list. Falls back to a script-only prompt. */
 export async function writeFilmPrompt(script: Script, styleId: string, pageUrl: string, seconds: number) {
@@ -117,9 +119,9 @@ export async function writeFilmPrompt(script: Script, styleId: string, pageUrl: 
         },
         { type: "image_url", image_url: { url: pageUrl } },
       ],
-      1200,
+      4000,
     );
-    return text.length > 200 ? text.slice(0, 2400) : fallback;
+    return text.length > 200 && text.length < 3500 ? text : fallback;
   } catch {
     return fallback;
   }
