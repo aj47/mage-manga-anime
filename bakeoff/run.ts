@@ -184,11 +184,13 @@ async function main() {
     const source = results.find((r) => r.key === rest[0]);
     if (!source?.url) throw new Error(`no result named ${rest[0]}`);
     const models = rest.length > 1 ? rest.slice(1) : ["cherry-2"];
-    // The same shot list the app would write: the director reads the page first.
+    // The same shot list the app would write: the director reads the lettered page, even
+    // when the video reference is a colour key made from it (key "colour-<page>-by-<model>").
+    const lettered = results.find((r) => r.key === rest[0].replace(/^colour-(.*)-by-.*$/, "$1")) ?? source;
     const { writeFilmPrompt } = await import("../lib/director");
     const prompts = new Map<string, Promise<string>>();
     const promptFor = (length: string) =>
-      prompts.get(length) ?? prompts.set(length, writeFilmPrompt(script, style, source.url!, Number(length))).get(length)!;
+      prompts.get(length) ?? prompts.set(length, writeFilmPrompt(script, style, lettered.url!, Number(length))).get(length)!;
     await Promise.all(
       models.map(async (m) => {
         const v = VIDEO_MODELS[m];

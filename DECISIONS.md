@@ -67,6 +67,8 @@ One fixed script (five panels, shonen) run through every candidate. Outputs and 
 | --- | --- | --- | --- | --- |
 | Cherry 2 | 10s, 480p | 1050 | 76 | Five clean shots in page order, designs match the page, all prompted lines voiced |
 | Melon Pro | 10s, 540p | 552 | 223 | Looser drawing, characters drift, one shot misread (the spirit swallows the heroine) |
+| Cherry 2, coloured page with lettering | 10s, 480p | 1050 | 75 | Full colour, all four lines voiced, but drawn sound effects appear as on-screen text |
+| Cherry 2, clean colour key | 10s, 480p | 1050 | 76 | Full colour, no text on screen. No dialogue in this run, because the bake-off gave the director the text-free key; the app gives it the lettered page |
 | MiniMax-H3 | | | | Not run: clips stop at 8 seconds |
 
 Cherry 2 costs about 105 gems a second at 480p, which makes the film the dominant cost of a session, so resolution and length are env settings (`VIDEO_RESOLUTION`, `VIDEO_MAX_SECONDS`).
