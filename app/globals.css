@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), Impact, sans-serif;
+  --color-ink: #0a0a0b;
+  --color-coal: #141416;
+  --color-ash: #26262b;
+  --color-fog: #9a9896;
+  --color-paper: #f4f1ea;
+  --color-seal: #ff4a2e;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-sheen: sheen 1.8s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+}
+
+/* Halftone screentone that fades out from the top-right corner. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(circle, rgb(255 255 255 / 0.13) 1.2px, transparent 1.6px);
+  background-size: 12px 12px;
+  mask-image: radial-gradient(ellipse 70% 60% at 85% 0%, black, transparent 70%);
+  pointer-events: none;
+}
+
+::selection {
+  background: var(--color-seal);
+  color: white;
+}
+
+/* Screentone used on paper surfaces. */
+.tone {
+  background-image: radial-gradient(circle, rgb(10 10 11 / 0.16) 1px, transparent 1.4px);
+  background-size: 7px 7px;
+}
+
+/* Moving highlight across a panel that is still being drawn. */
+.inking {
+  background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.75) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: var(--animate-sheen);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

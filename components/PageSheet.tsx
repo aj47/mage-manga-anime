@@ -1,0 +1,99 @@
+"use client";
+
+import { RotateCw } from "lucide-react";
+import { LAYOUTS } from "@/lib/styles";
+import type { PageVersion, Script } from "@/lib/types";
+import { Elapsed } from "./Elapsed";
+
+interface Props {
+  script?: Script;
+  version?: PageVersion;
+  /** The last finished page, shown under an edit while the new one is drawn. */
+  previousUrl?: string;
+  since: number;
+  error?: string;
+  onRetry: () => void;
+}
+
+/**
+ * The manga page. Until the drawing arrives it shows the storyboard: the script's panels
+ * laid out as rough boxes with their captions, the way an editor's draft looks.
+ */
+export function PageSheet({ script, version, previousUrl, since, error, onRetry }: Props) {
+  const ready = version?.status === "ready" && version.url;
+  const working = !ready && !error;
+
+  return (
+    <figure className="relative aspect-[2/3] w-full overflow-hidden rounded-sm bg-paper text-ink shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]">
+      {ready ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={version.url}
+          src={version.url}
+          alt={script ? `Manga page: ${script.title}` : "Manga page"}
+          className="size-full animate-rise object-contain"
+        />
+      ) : previousUrl && !error ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={previousUrl} alt="" className="size-full object-contain opacity-40 blur-[2px]" />
+      ) : (
+        <Storyboard script={script} live={working} />
+      )}
+
+      {working && (
+        <figcaption className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-ink px-4 py-2.5 text-sm text-paper">
+          <span className="flex items-center gap-2.5">
+            <span className="size-2 animate-pulse rounded-full bg-seal" />
+            {!script ? "Writing the script" : version?.note && previousUrl ? "Redrawing the page" : "Drawing the page"}
+          </span>
+          <Elapsed since={since} />
+        </figcaption>
+      )}
+
+      {error && !ready && (
+        <div className="absolute inset-0 grid place-items-center bg-paper/90 p-8 text-center">
+          <div>
+            <p className="font-display text-2xl uppercase">That didn’t work</p>
+            <p className="mx-auto mt-2 max-w-xs text-sm text-ink/70">{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mx-auto mt-5 flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper"
+            >
+              <RotateCw className="size-4" />
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+    </figure>
+  );
+}
+
+function Storyboard({ script, live }: { script?: Script; live: boolean }) {
+  const count = script?.panels.length ?? 5;
+  return (
+    <div className="grid size-full grid-cols-6 grid-rows-6 gap-2 p-4 pb-14 sm:gap-2.5 sm:p-6 sm:pb-16">
+      {LAYOUTS[count].map(([c1, c2, r1, r2], i) => {
+        const panel = script?.panels[i];
+        return (
+          <div
+            key={i}
+            style={{ gridColumn: `${c1} / ${c2}`, gridRow: `${r1} / ${r2}`, animationDelay: `${i * 90}ms` }}
+            className="tone relative animate-rise overflow-hidden border-[3px] border-ink"
+          >
+            {live && <div className="inking absolute inset-0" style={{ animationDelay: `${i * 250}ms` }} />}
+            {panel && (
+              <div className="relative flex h-full flex-col justify-between gap-1 p-2 sm:p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-ink/60">
+                  {i + 1} · {panel.shot}
+                </p>
+                <p className="line-clamp-4 w-fit bg-paper/85 text-xs leading-snug sm:text-[13px]">{panel.description}</p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
