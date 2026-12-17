@@ -121,6 +121,7 @@ How to write a shot:
 - One clear action and one camera move per shot.
 - Write the body mechanics: anticipation, the action, the contact or peak, the follow-through, then a held pose.
 - Use animation language where it fits: a burst of fluid full animation then a held frame, an arm that smears across a swing, a single high-contrast impact frame, hair and cloth that settle late.
+- Keep the staging physically possible. Say what surface each character is on, which way they travel, and where they end up. Nobody leaves a roof, ledge, floor or road unless the shot is a jump or a fall, and then say where they take off and land. In a wide shot where a small figure runs, name the path they stay on and have them stop or leave frame before it ends.
 - Real time, no slow motion, unless the script asks for it.
 - Never write "subtle", "gentle", "parallax", or a camera move over a pose that does not change.
 - At most one spoken line per shot. Give it as: NAME says, in a few words of tone: "line". Include every line lettered on the page. If the dialogue language is not English, translate each line into natural spoken lines in that language and write them in its own script.
