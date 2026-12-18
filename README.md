@@ -19,10 +19,15 @@ idea ──► director (LLM) ──► script: cast, 4 to 6 panels, dialogue, m
                                ▼
         Nano Banana 3 ──► one anime keyframe per panel (clean cel frames, no lettering)
                                │
-        director reads the lettered page ──► shot list with timings and spoken lines
+        director reads the page and keyframes ──► shot plan: camera, action, what moves, lines
+                               │
+              optional: review shots, redo a keyframe, edit the plan
                                │
                                ▼
         Cherry 2 Pro, keyframes as references ──► one anime film with voices and sound
+                               │
+                               ▼
+        check: transcript against the lines, frame strips against a list of AI mistakes
 ```
 
 Every Mage generation is asynchronous. The server submits and returns a request id; the browser polls a status route until the result is ready, so no serverless function waits on a video.
@@ -33,7 +38,10 @@ Every Mage generation is asynchronous. The server submits and returns a request 
 | `app/api/cast` | Starts a character design sheet, from a description or an uploaded picture |
 | `app/api/page` | Starts a page, or an edit of the current page |
 | `app/api/keyframes` | Starts one anime keyframe per panel |
-| `app/api/video` | Writes the shot list from the page, then starts the film from the keyframes |
+| `app/api/plan` | Writes the shot plan from the page and the keyframes |
+| `app/api/video` | Renders the plan into a prompt and starts one or two takes of the film |
+| `app/api/check` | Checks a finished take for dropped lines and visible mistakes |
+| `app/api/account` | Gem balance |
 | `app/api/jobs/[id]` | Status of a Mage request |
 | `app/api/download` | Streams a Mage result with a filename |
 | `app/s` | Public showcase page for share links and gallery examples |

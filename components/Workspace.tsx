@@ -7,7 +7,7 @@ import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { shareLink } from "@/lib/client/share";
 import { currentVersion, patchProject } from "@/lib/client/store";
-import { DEFAULT_FILM_OPTIONS } from "@/lib/film";
+import { DEFAULT_FILM_OPTIONS, GEMS } from "@/lib/film";
 import { getStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 import { CastEditor } from "./CastEditor";
@@ -22,6 +22,23 @@ const slug = (text: string) =>
     .replace(/^-|-$/g, "") || "koma";
 
 const heading = "text-sm font-medium uppercase tracking-[0.2em] text-fog";
+
+/** Sets the tab title when `message` appears while the tab is in the background, until the user comes back. */
+function useTitleAlert(message: string | null) {
+  useEffect(() => {
+    if (!message || !document.hidden) return;
+    const original = document.title;
+    document.title = message;
+    const restore = () => {
+      if (!document.hidden) document.title = original;
+    };
+    document.addEventListener("visibilitychange", restore);
+    return () => {
+      document.title = original;
+      document.removeEventListener("visibilitychange", restore);
+    };
+  }, [message]);
+}
 
 export function Workspace({ project }: { project: Project }) {
   const [instruction, setInstruction] = useState("");
@@ -44,6 +61,17 @@ export function Workspace({ project }: { project: Project }) {
   const designing = (project.sheets ?? []).some((sheet) => sheet?.status === "pending");
   // The storyboard or cast has been edited since this page was drawn.
   const stale = Boolean(page?.drawnFrom && script && page.drawnFrom !== drawKey(project));
+
+  // Films take minutes, so the tab title says when something is waiting for the user.
+  useTitleAlert(
+    film?.status === "ready"
+      ? "● Film ready · Koma"
+      : film?.status === "review"
+        ? "● Shots ready to review · Koma"
+        : page && !film
+          ? "● Page ready · Koma"
+          : null,
+  );
 
   const refine = () => {
     const text = instruction.trim();
@@ -139,6 +167,7 @@ export function Workspace({ project }: { project: Project }) {
                 type="submit"
                 disabled={!page || !instruction.trim()}
                 aria-label="Apply change"
+                title={`Redraws the page with your change, about ${GEMS.edit} gems`}
                 className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
               >
                 <ArrowUp className="size-4" />
@@ -149,6 +178,7 @@ export function Workspace({ project }: { project: Project }) {
               <button
                 type="button"
                 disabled={!page}
+                title={`A fresh drawing from the storyboard, about ${GEMS.page} gems`}
                 onClick={() => void drawPage(project.id, stale ? "Redraw from storyboard" : "Redraw")}
                 className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition disabled:opacity-40 ${
                   stale ? "border-seal bg-seal text-white" : "border-ash enabled:hover:border-fog"
@@ -240,16 +270,25 @@ export function Workspace({ project }: { project: Project }) {
               <ArrowRight className="size-4" />
             </button>
           </div>
+          <p className="text-right text-xs text-fog">About {GEMS.page} gems</p>
         </section>
       ) : (
         <section aria-label="Anime film" className="lg:col-start-2">
           <FilmScreen
+            projectId={project.id}
+            versionId={version?.id}
             pageUrl={page?.url}
             film={film}
             options={options}
+            shots={script?.panels.length ?? 0}
             fileName={`${name}-film.mp4`}
             onOptions={(next) => patchProject(project.id, (p) => ({ ...p, filmOptions: next }))}
-            onAnimate={() => void animate(project.id, options)}
+            onAnimate={(review) => void animate(project.id, options, review)}
+            onChoose={(chosen) =>
+              patchProject(project.id, (p) =>
+                version && p.films[version.id] ? { ...p, films: { ...p.films, [version.id]: { ...p.films[version.id], chosen } } } : p,
+              )
+            }
           />
 
           {script && (

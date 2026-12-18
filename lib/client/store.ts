@@ -1,13 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Film, PageVersion, Project } from "../types";
+import type { PageVersion, Project } from "../types";
 
 /**
  * Projects live in localStorage. There are no accounts, and Mage keeps results on its CDN
  * for 30 days, so the browser only needs to remember scripts, request ids and URLs.
  */
-const KEY = "koma.v1";
+const KEY = "koma.v2";
 const MAX_PROJECTS = 12;
 
 interface State {
@@ -79,12 +79,6 @@ export function patchVersion(projectId: string, versionId: string, change: Parti
     ...p,
     versions: p.versions.map((v) => (v.id === versionId ? { ...v, ...change } : v)),
   }));
-}
-
-export function patchFilm(projectId: string, versionId: string, change: Partial<Film>) {
-  patchProject(projectId, (p) =>
-    p.films[versionId] ? { ...p, films: { ...p.films, [versionId]: { ...p.films[versionId], ...change } } } : p,
-  );
 }
 
 export const currentVersion = (p: Project) => p.versions.find((v) => v.id === p.currentVersionId);

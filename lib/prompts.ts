@@ -1,3 +1,4 @@
+import { shotTimes, type Plan } from "./film";
 import { getStyle } from "./styles";
 import type { Script } from "./types";
 
@@ -96,45 +97,34 @@ Keep every character's design, colours and outfit exactly as in the reference im
 /** Ends a phrase with a full stop, so the parts of a shot never run together. */
 const stop = (text: string) => text.trim().replace(/[.!?]*$/, ".");
 
-/** One shot of the plan the director fills in. Code, not the model, turns it into prompt text. */
-export interface Shot {
-  seconds: number;
-  camera: string;
-  action: string;
-  moving: string;
-  line?: { speaker: string; tone: string; text: string } | null;
-}
-
 /**
  * Builds the video prompt from a shot plan. Doing this in code keeps the things a model
  * gets wrong out of its hands: the time ranges always add up to the clip length, every
  * shot names its reference image, and the format never drifts.
  */
-export function renderShots(opening: string, shots: Shot[], sound: string, seconds: number) {
-  const total = shots.reduce((sum, shot) => sum + Math.max(shot.seconds, 0.5), 0);
-  let clock = 0;
-  const lines = shots.map((shot, index) => {
-    const from = clock;
-    // Scale the director's timings to the clip, on half-second beats; the last shot takes the rest.
-    clock = index === shots.length - 1 ? seconds : Math.round(((clock + (Math.max(shot.seconds, 0.5) / total) * seconds) * 2)) / 2;
-    const speech = shot.line?.text ? ` ${shot.line.speaker} says, ${shot.line.tone}: "${shot.line.text}"` : "";
-    return `Shot ${index + 1} (${from}s to ${clock}s). Key pose: reference image ${index + 1}. Camera: ${stop(shot.camera)} Action: ${stop(shot.action)} In motion throughout: ${stop(shot.moving)}${speech}`;
+export function renderPlan(plan: Plan, styleId: string, seconds: number, language: string) {
+  const times = shotTimes(plan, seconds);
+  const lines = plan.shots.map((shot, index) => {
+    const speech = shot.line?.text.trim() ? ` ${shot.line.speaker} says, ${shot.line.tone || "plainly"}: "${shot.line.text.trim()}"` : "";
+    return `Shot ${index + 1} (${times[index].from}s to ${times[index].to}s). Key pose: reference image ${index + 1}. Camera: ${stop(shot.camera)} Action: ${stop(shot.action)} In motion throughout: ${stop(shot.moving)}${speech}`;
   });
-  return `${opening}\n\n${lines.join("\n\n")}\n\nSound: ${sound.replace(/\s*No other spoken lines\.?\s*$/i, "")} No other spoken lines.`;
+  const sound = plan.sound.replace(/\s*No other spoken lines\.?\s*$/i, "");
+  return `${filmOpening(styleId, seconds, plan.shots.length, language)}\n\n${lines.join("\n\n")}\n\nSound: ${stop(sound)} No other spoken lines.`;
 }
 
 /**
- * The plan built from the script alone, with no look at the art. The director normally
+ * A plan built from the script alone, with no look at the art. The director normally
  * writes a better one from the page and keyframes; this is the fallback when that fails.
  */
-export function filmPrompt(script: Script, styleId: string, seconds: number, language: string) {
-  const shots: Shot[] = script.panels.map((p) => ({
-    seconds: p.dialogue.length ? 4 : 3,
-    camera: `${p.shot}.`,
-    action: p.motion,
-    moving: "hair, clothes, weather and every effect in frame.",
-    line: p.dialogue[0] ? { speaker: p.dialogue[0].speaker, tone: `in ${language}`, text: p.dialogue[0].line } : null,
-  }));
-  const sound = "Voiced dialogue, fitting sound effects and a short score that builds to the final shot.";
-  return renderShots(filmOpening(styleId, seconds, script.panels.length, language), shots, sound, seconds);
+export function planFromScript(script: Script, language: string): Plan {
+  return {
+    shots: script.panels.map((p) => ({
+      seconds: p.dialogue.length ? 4 : 3,
+      camera: p.shot,
+      action: p.motion,
+      moving: "hair, clothes, weather and every effect in frame",
+      line: p.dialogue[0] ? { speaker: p.dialogue[0].speaker, tone: `in ${language}`, text: p.dialogue[0].line } : null,
+    })),
+    sound: "Voiced dialogue, fitting sound effects and a short score that builds to the final shot.",
+  };
 }

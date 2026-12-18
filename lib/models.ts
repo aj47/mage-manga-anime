@@ -83,9 +83,3 @@ export function pageModel() {
 export function keyframeModel() {
   return PAGE_MODELS[process.env.KEYFRAME_MODEL ?? ""] ?? PAGE_MODELS["nano-banana-3"];
 }
-
-/** About three seconds a shot, snapped to a length the model accepts. */
-export function filmSeconds(panels: number, model: VideoPreset) {
-  const target = panels * 3;
-  return model.durations.reduce((best, d) => (Math.abs(d - target) < Math.abs(best - target) ? d : best));
-}

@@ -4,7 +4,7 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 ## Open questions
 
-- **Does the new direction hold up on other kinds of scene?** Three unlike stories are being rendered to check.
+- **How well does the automatic check hold up on real films?** On one existing film it caught a motorcycle riding the wrong way. Its false-alarm rate is unknown.
 - **Which film settings should the public demo default to?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
 - **Should share links be short?** They carry their data in the URL today. Short links need a database.
 - **Is the name Koma staying?**
@@ -187,3 +187,32 @@ Wording alone did not fix it; removing the effect from the reference did.
 **Staging rule.** The plan must say what surface a character is on, which way they travel and where they end up, and nobody leaves a surface unless the shot is a jump with a named landing. On the next take the runner stayed on the ledge.
 
 **Checking it generalises.** `pnpm bakeoff story` runs the whole pipeline on a new idea exactly as the app does. Three scene types unlike the tuning story are being run: a quiet two-person conversation, a crowded comedy chase with an animal, and a vehicle chase at scale.
+
+## 2026-12-18, review, control and checking
+
+AJ's review of the three scene tests: "these look much better." He asked for the motion to be described by the LLM where the user can see it, and for a way to catch common AI mistakes, such as a motorcycle riding the wrong way in the vehicle chase.
+
+**The shot plan is now a visible, editable step.** The film pipeline is keyframes, then plan, then render, and the plan is returned to the browser instead of being consumed on the server. "Review shots first" pauses there: each shot shows its keyframe beside its camera, action, what else moves, and spoken line, all editable. One click still runs straight through.
+
+**A single keyframe can be redone during review.** A keyframe costs 76 gems and a film about 13,000, so the cheap step is where mistakes should be caught. A failed redo puts the old frame back.
+
+**Retake and Edit shots reuse what exists.** Keyframes are reused when the format is unchanged, and the plan when the language is unchanged, so a retake pays only for the render and keeps the user's edits.
+
+**Direction is a planning rule.** Things travel the way they face, whoever flees moves away from the pursuer in every shot, and screen direction holds from shot to shot unless a turn is shown.
+
+**Every finished take is checked, by ear and by eye.**
+- Ear: the film's audio is transcribed and compared with the lines the plan asked for, because a film can drop a line without any error. A line counts as heard when at least half its words appear, which tolerates misheard names. Skipped when the voices are not English.
+- Eye: the browser samples four frames per shot into a strip, and a vision model is shown each strip with what the shot was meant to do and a short list of AI video mistakes: wrong direction, leaving a surface, broken anatomy, identity drift, frozen elements, on-screen text, a missing action.
+- Frames are sampled in the browser because a serverless function has no video decoder, and five small strips are far lighter to send than the film.
+- Tried on existing films at no gem cost: it flagged the wrong-way motorcycle, and the line matcher flagged the line the market film dropped. One film is not a measure of reliability.
+- The check advises and never blocks or retakes by itself: a retake costs as much as the film, so the user decides.
+
+**Two takes is an option, off by default.** The same plan is submitted twice and the user picks. It doubles the render cost, so it is a choice.
+
+**Magi 2 is in the model picker.** 1,800 gems for 15 seconds at 1080p against 12,803 for Cherry 2 Pro, and comparable in stills.
+
+**Costs are shown before they are spent.** Estimates come from what Mage actually charged on 2026-12-18 (per second by model and resolution), since the API publishes prices only for default settings. The header shows the gem balance.
+
+**A character can be added on the first screen.** A picture and a name. The look is written from the picture, a design sheet is drawn, the story is written around the character, and the page waits for the sheet since it is drawn from it. A bug found in testing: the workspace's resume logic started the script before the look was ready, so the story ignored the character; the start-up is now guarded.
+
+**The tab title announces a finished page, a review that is waiting, or a finished film** when the tab is in the background, since films take minutes.

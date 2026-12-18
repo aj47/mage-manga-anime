@@ -4,6 +4,7 @@ import { ImageUp, Plus, Sparkles, X } from "lucide-react";
 import { useRef } from "react";
 import { designCharacter, editScript } from "@/lib/client/actions";
 import { fileToDataUrl } from "@/lib/client/image";
+import { GEMS } from "@/lib/film";
 import type { Project } from "@/lib/types";
 
 const MAX_CAST = 4;
@@ -117,7 +118,7 @@ function Portrait({ project, index }: { project: Project; index: number }) {
         <button
           type="button"
           disabled={busy || character.look.trim().length < 8}
-          title="Draw a design sheet from the description"
+          title={`Draw a design sheet from the description, about ${GEMS.sheet} gems`}
           onClick={() => void designCharacter(project.id, index)}
           className="flex flex-1 items-center justify-center gap-1 rounded-md border border-ash py-1.5 text-xs transition enabled:hover:border-fog disabled:opacity-40"
         >
@@ -127,7 +128,7 @@ function Portrait({ project, index }: { project: Project; index: number }) {
         <button
           type="button"
           disabled={busy}
-          title="Base this character on a photo or drawing"
+          title={`Base this character on a photo or drawing, about ${GEMS.sheet} gems`}
           onClick={() => input.current?.click()}
           className="flex flex-1 items-center justify-center gap-1 rounded-md border border-ash py-1.5 text-xs transition enabled:hover:border-fog disabled:opacity-40"
         >

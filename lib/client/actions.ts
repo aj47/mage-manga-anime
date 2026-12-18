@@ -1,9 +1,10 @@
 "use client";
 
-import type { FilmOptions } from "../film";
-import type { Project, Script, Sheet } from "../types";
+import { shotTimes, type FilmOptions, type Plan } from "../film";
+import type { Film, Project, Script, Sheet, Take } from "../types";
 import { ApiError, post, waitForJob } from "./api";
-import { addProject, currentVersion, getProject, patchFilm, patchProject, patchVersion } from "./store";
+import { filmStrips } from "./frames";
+import { addProject, currentVersion, getProject, patchProject, patchVersion } from "./store";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const message = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -11,10 +12,38 @@ const message = (error: unknown) => (error instanceof ApiError ? error.message :
 /** Request ids already being polled, so a reload or re-render never polls one twice. */
 const tracking = new Set<string>();
 
-/** With `review`, the flow stops at the storyboard so it can be edited before any art is drawn. */
-export async function startProject(idea: string, style: string, review = false) {
+/** A character added on the first screen: a name and a picture, already shrunk to a data URL. */
+export interface CastSeed {
+  name: string;
+  image: string;
+}
+
+/**
+ * Starts a project. With `review`, the flow stops at the storyboard so it can be edited
+ * before any art is drawn. With `cast`, each uploaded character gets a look written from
+ * its picture and a design sheet, and the story is written around them.
+ */
+export async function startProject(idea: string, style: string, review = false, cast: CastSeed[] = []) {
   const id = uid();
+  // Held while the cast is prepared, so `resume` does not start the script without it.
+  tracking.add(`start:${id}`);
   addProject({ id, idea, style, review, versions: [], films: {}, createdAt: Date.now() });
+  if (cast.length) {
+    try {
+      const given = await Promise.all(
+        cast.map(async (member, index) => {
+          const name = member.name.trim() || `Character ${index + 1}`;
+          const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", { name, look: "", image: member.image });
+          return { name, look, requestId };
+        }),
+      );
+      patchProject(id, (p) => ({ ...p, given }));
+    } catch (error) {
+      tracking.delete(`start:${id}`);
+      return patchProject(id, (p) => ({ ...p, error: message(error) }));
+    }
+  }
+  tracking.delete(`start:${id}`);
   await writeScript(id);
 }
 
@@ -110,9 +139,23 @@ export async function writeScript(projectId: string) {
   tracking.add(key);
   patchProject(projectId, (p) => ({ ...p, error: undefined }));
   try {
-    const { script } = await post<{ script: Script }>("/api/script", { idea: project.idea, style: project.style });
-    patchProject(projectId, (p) => ({ ...p, script }));
-    if (!getProject(projectId)?.review) await drawPage(projectId, "First draft");
+    const given = project.given ?? [];
+    const { script } = await post<{ script: Script }>("/api/script", {
+      idea: project.idea,
+      style: project.style,
+      cast: given.map(({ name, look }) => ({ name, look })),
+    });
+    // The user's characters lead the cast, so their sheets line up with the first entries.
+    patchProject(projectId, (p) => ({
+      ...p,
+      script,
+      sheets: script.characters.map((_, i) => (given[i] ? { requestId: given[i].requestId, status: "pending" as const } : null)),
+    }));
+    const sheets = Promise.all(given.map((member, index) => trackSheet(projectId, index, member.requestId)));
+    if (getProject(projectId)?.review) return;
+    // The page waits for the design sheets, since it is drawn from them.
+    await sheets;
+    await drawPage(projectId, "First draft");
   } catch (error) {
     patchProject(projectId, (p) => ({ ...p, error: message(error) }));
   } finally {
@@ -179,36 +222,40 @@ function dropVersion(projectId: string, versionId: string, reason: string) {
 
 /**
  * Starts a film for the current page. Keyframes already painted for this page in the same
- * format are reused, so changing the model or the language does not pay for them again.
+ * format are reused, and so is the shot plan when the language is unchanged, so a retake
+ * or a change of model does not pay for them again or lose the user's edits.
+ * With `review`, the film stops for approval once the keyframes and plan exist.
  */
-export async function animate(projectId: string, options: FilmOptions) {
+export async function animate(projectId: string, options: FilmOptions, review = false) {
   const project = getProject(projectId);
   const version = project && currentVersion(project);
   if (!project?.script || !version?.url) return;
   const previous = project.films[version.id];
-  const keyframes = previous?.options.format === options.format ? previous.keyframes.filter((k) => k.url) : [];
-  const complete = keyframes.length === project.script.panels.length;
+  const painted = previous?.options.format === options.format ? previous.keyframes.filter((k) => k.url) : [];
+  const keyframes = painted.length === project.script.panels.length ? painted : [];
+  const plan = keyframes.length && previous?.options.language === options.language ? previous.plan : undefined;
   patchProject(projectId, (p) => ({
     ...p,
     filmOptions: options,
     films: {
       ...p.films,
-      [version.id]: {
-        options,
-        keyframes: complete ? keyframes : [],
-        requestId: "",
-        status: "pending",
-        seconds: 0,
-        createdAt: Date.now(),
-      },
+      [version.id]: { options, review, keyframes, plan, seconds: 0, takes: [], chosen: 0, status: "pending", createdAt: Date.now() },
     },
   }));
   await produceFilm(projectId, version.id);
 }
 
+/** Replaces the film's fields. */
+function setFilm(projectId: string, versionId: string, change: (film: Film) => Film) {
+  patchProject(projectId, (p) => (p.films[versionId] ? { ...p, films: { ...p.films, [versionId]: change(p.films[versionId]) } } : p));
+}
+
+const filmOf = (projectId: string, versionId: string) => getProject(projectId)?.films[versionId];
+
 /**
- * Runs a film from wherever it stands: keyframes, then shot list and animation.
- * Each step records its request ids first, so a reload continues instead of paying twice.
+ * Runs a film from wherever it stands: keyframes, shot plan, an optional pause for review,
+ * then the takes. Each step records its request ids first, so a reload continues instead
+ * of paying twice.
  */
 async function produceFilm(projectId: string, versionId: string) {
   const key = `film:${projectId}:${versionId}`;
@@ -220,74 +267,178 @@ async function produceFilm(projectId: string, versionId: string) {
     let film = project?.films[versionId];
     if (!project?.script || !version?.url || !film) return;
     const input = { script: project.script, style: project.style, pageUrl: version.url };
-    const sheets = designed(project);
 
     if (!film.keyframes.length) {
       const { requestIds } = await post<{ requestIds: string[] }>("/api/keyframes", {
         ...input,
-        sheets,
+        sheets: designed(project),
         format: film.options.format,
       });
-      patchFilm(projectId, versionId, { keyframes: requestIds.map((requestId) => ({ requestId })) });
-      film = getProject(projectId)?.films[versionId];
-      if (!film) return;
+      setFilm(projectId, versionId, (f) => ({ ...f, keyframes: requestIds.map((requestId) => ({ requestId })) }));
+    }
+    await paintKeyframes(projectId, versionId);
+
+    film = filmOf(projectId, versionId);
+    if (!film || film.status !== "pending" || film.takes.length) return;
+    if (!film.plan) {
+      const { plan } = await post<{ plan: Plan }>("/api/plan", {
+        ...input,
+        keyframes: film.keyframes.map((k) => k.url),
+        options: film.options,
+      });
+      setFilm(projectId, versionId, (f) => ({ ...f, plan }));
     }
 
-    // The frames are painted in parallel and each appears in the filmstrip as it lands.
-    await Promise.all(
-      film.keyframes.map(async (frame, index) => {
-        if (frame.url) return;
-        const job = await waitForJob(frame.requestId, "image");
-        if (job.status !== "completed" || !job.url) {
-          throw new ApiError("keyframe", job.error?.message ?? "A keyframe could not be painted. Try again.");
-        }
-        patchProject(projectId, (p) => {
-          const current = p.films[versionId];
-          if (!current) return p;
-          const keyframes = current.keyframes.map((k, i) => (i === index ? { ...k, url: job.url } : k));
-          return { ...p, films: { ...p.films, [versionId]: { ...current, keyframes } } };
-        });
-      }),
-    );
-
-    film = getProject(projectId)?.films[versionId];
-    if (!film || film.requestId || film.status !== "pending") return;
-    const { requestId, seconds } = await post<{ requestId: string; seconds: number }>("/api/video", {
-      ...input,
-      keyframes: film.keyframes.map((k) => k.url),
-      options: film.options,
-    });
-    patchFilm(projectId, versionId, { requestId, seconds });
-    await trackFilm(projectId, versionId, requestId);
+    film = filmOf(projectId, versionId);
+    if (!film?.plan || film.status !== "pending") return;
+    if (film.review) return setFilm(projectId, versionId, (f) => ({ ...f, status: "review" }));
+    await renderFilm(projectId, versionId);
   } catch (error) {
     // Painted frames are kept, so trying again only redoes what failed.
-    patchProject(projectId, (p) => {
-      const current = p.films[versionId];
-      if (!current) return p;
-      const keyframes = current.keyframes.every((k) => k.url) ? current.keyframes : [];
-      return { ...p, films: { ...p.films, [versionId]: { ...current, keyframes, status: "failed", error: message(error) } } };
-    });
+    setFilm(projectId, versionId, (f) => ({
+      ...f,
+      keyframes: f.keyframes.every((k) => k.url) ? f.keyframes : [],
+      status: "failed",
+      error: message(error),
+    }));
   } finally {
     tracking.delete(key);
   }
 }
 
-async function trackFilm(projectId: string, versionId: string, requestId: string) {
+/** Waits for every keyframe that is still being painted; each appears in the filmstrip as it lands. */
+async function paintKeyframes(projectId: string, versionId: string) {
+  await Promise.all(
+    (filmOf(projectId, versionId)?.keyframes ?? []).map(async (frame) => {
+      if (frame.url) return;
+      const job = await waitForJob(frame.requestId, "image");
+      if (job.status !== "completed" || !job.url) {
+        throw new ApiError("keyframe", job.error?.message ?? "A keyframe could not be painted. Try again.");
+      }
+      setFilm(projectId, versionId, (f) => ({
+        ...f,
+        keyframes: f.keyframes.map((k) => (k.requestId === frame.requestId ? { ...k, url: job.url } : k)),
+      }));
+    }),
+  );
+}
+
+/** Submits the takes for a film whose keyframes and plan are ready, and follows them. */
+async function renderFilm(projectId: string, versionId: string) {
+  const project = getProject(projectId);
+  const film = project?.films[versionId];
+  if (!project || !film?.plan) return;
+  const { requestIds, seconds } = await post<{ requestIds: string[]; seconds: number }>("/api/video", {
+    style: project.style,
+    plan: film.plan,
+    keyframes: film.keyframes.map((k) => k.url),
+    options: film.options,
+  });
+  setFilm(projectId, versionId, (f) => ({
+    ...f,
+    seconds,
+    status: "pending",
+    takes: requestIds.map((requestId) => ({ requestId, status: "pending" })),
+  }));
+  await Promise.all(requestIds.map((requestId) => trackTake(projectId, versionId, requestId)));
+}
+
+/** Called from the review screen: the user has approved the shots. */
+export async function approveShots(projectId: string) {
+  const project = getProject(projectId);
+  const version = project && currentVersion(project);
+  if (!version || project?.films[version.id]?.status !== "review") return;
+  setFilm(projectId, version.id, (f) => ({ ...f, review: false, status: "pending", createdAt: Date.now() }));
+  try {
+    await renderFilm(projectId, version.id);
+  } catch (error) {
+    setFilm(projectId, version.id, (f) => ({ ...f, status: "failed", error: message(error) }));
+  }
+}
+
+/** Edits the shot plan while it is under review. */
+export function editPlan(projectId: string, versionId: string, change: (plan: Plan) => Plan) {
+  setFilm(projectId, versionId, (f) => (f.plan ? { ...f, plan: change(f.plan) } : f));
+}
+
+/** Repaints one keyframe during review, leaving the others and the plan as they are. */
+export async function redoKeyframe(projectId: string, versionId: string, index: number) {
+  const project = getProject(projectId);
+  const version = project?.versions.find((v) => v.id === versionId);
+  const film = project?.films[versionId];
+  if (!project?.script || !version?.url || !film) return;
+  const old = film.keyframes[index];
+  try {
+    const { requestIds } = await post<{ requestIds: string[] }>("/api/keyframes", {
+      script: project.script,
+      style: project.style,
+      pageUrl: version.url,
+      sheets: designed(project),
+      format: film.options.format,
+      panels: [index],
+    });
+    setFilm(projectId, versionId, (f) => ({
+      ...f,
+      keyframes: f.keyframes.map((k, i) => (i === index ? { requestId: requestIds[0] } : k)),
+    }));
+    await paintKeyframes(projectId, versionId);
+  } catch (error) {
+    // Put the old frame back; a failed redo should not cost the user the frame they had.
+    setFilm(projectId, versionId, (f) => ({ ...f, keyframes: f.keyframes.map((k, i) => (i === index ? old : k)), error: message(error) }));
+  }
+}
+
+function setTake(projectId: string, versionId: string, requestId: string, change: Partial<Take>) {
+  setFilm(projectId, versionId, (f) => {
+    const takes = f.takes.map((t) => (t.requestId === requestId ? { ...t, ...change } : t));
+    const settled = takes.every((t) => t.status !== "pending");
+    const anyReady = takes.some((t) => t.status === "ready");
+    // The film is ready once every take has finished and at least one succeeded.
+    const status = !settled ? f.status : anyReady ? "ready" : "failed";
+    // Show the first take that is ready; once the film is ready the user's pick is kept.
+    const chosen = f.status === "ready" && takes[f.chosen]?.status === "ready" ? f.chosen : Math.max(0, takes.findIndex((t) => t.status === "ready"));
+    return { ...f, takes, status, chosen, error: status === "failed" ? takes.find((t) => t.error)?.error : f.error };
+  });
+}
+
+async function trackTake(projectId: string, versionId: string, requestId: string) {
   if (tracking.has(requestId)) return;
   tracking.add(requestId);
   try {
     const job = await waitForJob(requestId, "video");
-    patchFilm(
-      projectId,
-      versionId,
-      job.status === "completed" && job.url
-        ? { status: "ready", url: job.url }
-        : { status: "failed", error: job.error?.message ?? "The film could not be made. Try again." },
-    );
+    if (job.status === "completed" && job.url) {
+      setTake(projectId, versionId, requestId, { status: "ready", url: job.url });
+      void checkTake(projectId, versionId, requestId);
+    } else {
+      setTake(projectId, versionId, requestId, { status: "failed", error: job.error?.message ?? "The film could not be made. Try again." });
+    }
   } catch (error) {
-    patchFilm(projectId, versionId, { status: "failed", error: message(error) });
+    setTake(projectId, versionId, requestId, { status: "failed", error: message(error) });
   } finally {
     tracking.delete(requestId);
+  }
+}
+
+/**
+ * Checks a finished take for dropped lines and visible mistakes. The check is advice:
+ * if it cannot run, the take is simply shown without one.
+ */
+async function checkTake(projectId: string, versionId: string, requestId: string) {
+  const film = filmOf(projectId, versionId);
+  const take = film?.takes.find((t) => t.requestId === requestId);
+  if (!film?.plan || !take?.url || take.check) return;
+  setTake(projectId, versionId, requestId, { check: { status: "checking", missing: [], issues: [] } });
+  try {
+    const strips = await filmStrips(take.url, shotTimes(film.plan, film.seconds));
+    const found = await post<{ missing: string[]; issues: { shot: number; problem: string }[] }>("/api/check", {
+      filmUrl: take.url,
+      plan: film.plan,
+      listen: film.options.language === "en",
+      strips,
+    });
+    setTake(projectId, versionId, requestId, { check: { status: "done", ...found } });
+  } catch {
+    setTake(projectId, versionId, requestId, { check: { status: "done", missing: [], issues: [] } });
   }
 }
 
@@ -299,7 +450,7 @@ export function resume(projectId: string) {
   const project = getProject(projectId);
   if (!project) return;
   if (!project.script) {
-    if (!project.error) void writeScript(projectId);
+    if (!project.error && !tracking.has(`start:${projectId}`)) void writeScript(projectId);
     return;
   }
   (project.sheets ?? []).forEach((sheet, index) => {
@@ -314,11 +465,12 @@ export function resume(projectId: string) {
   }
   for (const [versionId, film] of Object.entries(project.films)) {
     if (film.status !== "pending") continue;
-    if (film.requestId) void trackFilm(projectId, versionId, film.requestId);
-    // Still painting keyframes: the video has not been submitted, so carry on.
-    else if (film.keyframes.length && film.keyframes.some((k) => !k.url)) void produceFilm(projectId, versionId);
-    // Otherwise the video submit may or may not have landed, so it is not repeated.
+    const pending = film.takes.filter((take) => take.status === "pending");
+    if (pending.length) pending.forEach((take) => void trackTake(projectId, versionId, take.requestId));
+    // Before the plan exists nothing expensive has been submitted, so carry on from there.
+    else if (!film.takes.length && (!film.plan || film.review)) void produceFilm(projectId, versionId);
+    // With a plan and no takes, the render may or may not have been submitted, so it is not repeated.
     else if (!tracking.has(`film:${projectId}:${versionId}`) && Date.now() - film.createdAt > 150_000)
-      patchFilm(projectId, versionId, { status: "failed", error: "That film was interrupted." });
+      setFilm(projectId, versionId, (f) => ({ ...f, status: "failed", error: "That film was interrupted." }));
   }
 }

@@ -1,0 +1,25 @@
+import { z } from "zod";
+import { writePlan } from "@/lib/director";
+import { FilmOptionsSchema, languageName } from "@/lib/film";
+import { handler } from "@/lib/http";
+import { ScriptSchema } from "@/lib/types";
+
+export const maxDuration = 120;
+
+/**
+ * Writes the shot plan. The director reads the lettered page, which stays the source of
+ * truth after edits, and the keyframes the video model will see. The plan comes back to
+ * the browser, where it can be reviewed and edited before anything is rendered.
+ */
+export const POST = handler(
+  z.object({
+    script: ScriptSchema,
+    style: z.string().max(20),
+    pageUrl: z.string().max(600),
+    keyframes: z.array(z.string().max(600)).min(1).max(8),
+    options: FilmOptionsSchema,
+  }),
+  async ({ script, style, pageUrl, keyframes, options }) => ({
+    plan: await writePlan(script, style, pageUrl, keyframes, languageName(options.language)),
+  }),
+);

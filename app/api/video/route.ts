@@ -1,40 +1,36 @@
 import { z } from "zod";
-import { writeFilmPrompt } from "@/lib/director";
-import { FilmOptionsSchema, languageName } from "@/lib/film";
+import { FILM_MODEL_IDS, FilmOptionsSchema, PlanSchema, filmModel, filmSeconds, languageName } from "@/lib/film";
 import { handler } from "@/lib/http";
 import { submit } from "@/lib/mage";
-import { VIDEO_MODELS, filmSeconds } from "@/lib/models";
-import { ScriptSchema } from "@/lib/types";
-
-export const maxDuration = 120;
+import { renderPlan } from "@/lib/prompts";
 
 /**
- * Starts the anime film. The director reads the lettered page, which stays the source of
- * truth after edits, and the keyframes, and plans every shot. One multi-shot generation then renders
- * every shot in a single clip, with the keyframes as its reference images, so characters,
- * colour and sound stay consistent and nothing has to be stitched.
+ * Starts the anime film from a shot plan. One multi-shot generation renders every shot in
+ * a single clip, with the keyframes as its reference images, so characters, colour and
+ * sound stay consistent and nothing has to be stitched. With two takes, the same plan is
+ * submitted twice and the results differ only by chance.
  */
 export const POST = handler(
   z.object({
-    script: ScriptSchema,
     style: z.string().max(20),
-    pageUrl: z.string().max(600),
+    plan: PlanSchema,
     keyframes: z.array(z.string().max(600)).min(1).max(8),
     options: FilmOptionsSchema,
   }),
-  async ({ script, style, pageUrl, keyframes, options }) => {
-    const model = VIDEO_MODELS[options.model];
-    const seconds = filmSeconds(script.panels.length, model);
-    const prompt = await writeFilmPrompt(script, style, pageUrl, keyframes, seconds, languageName(options.language));
-    const job = await submit("video", model.architecture, {
-      ...model.params,
+  async ({ style, plan, keyframes, options }) => {
+    const model = filmModel(options.model);
+    const seconds = filmSeconds(plan.shots.length, options.model);
+    const prompt = renderPlan(plan, style, seconds, languageName(options.language));
+    const body = {
+      model_id: FILM_MODEL_IDS[options.model],
       aspect_ratio: options.format,
       resolution: options.resolution,
       duration: String(seconds),
       prompt,
       image: keyframes[0],
       additional_images: keyframes.slice(1),
-    });
-    return { requestId: job.id, seconds };
+    };
+    const jobs = await Promise.all(Array.from({ length: options.takes }, () => submit("video", model.architecture, body)));
+    return { requestIds: jobs.map((job) => job.id), seconds };
   },
 );

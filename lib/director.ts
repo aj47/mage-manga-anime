@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { filmOpening, filmPrompt, renderShots } from "./prompts";
+import { PlanSchema, type Plan } from "./film";
+import { planFromScript } from "./prompts";
 import { getStyle } from "./styles";
 import { ScriptSchema, type Script } from "./types";
 
@@ -77,9 +78,13 @@ function parseJson(text: string) {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-export async function writeScript(idea: string, styleId: string): Promise<Script> {
+/** `cast` holds characters the user supplied; they lead the cast list exactly as given. */
+export async function writeScript(idea: string, styleId: string, cast: { name: string; look: string }[] = []): Promise<Script> {
   const style = getStyle(styleId);
-  const user = `Idea: ${idea}\nArt direction: ${style.label} (${style.page})`;
+  const given = cast.length
+    ? `\nThe user designed these characters. Build the story around them. They must be the first entries of "characters", in this order, with these exact names and looks: ${JSON.stringify(cast)}`
+    : "";
+  const user = `Idea: ${idea}\nArt direction: ${style.label} (${style.page})${given}`;
   let lastError: unknown;
   // The script is the first wait the user sees, so it can run on a faster model than the
   // shot list, which is written during the minutes-long video wait.
@@ -87,7 +92,10 @@ export async function writeScript(idea: string, styleId: string): Promise<Script
   // One retry covers the occasional malformed or over-long reply.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      return ScriptSchema.parse(parseJson(await chat(SCRIPT_SYSTEM, user, 4000, model)));
+      const script = ScriptSchema.parse(parseJson(await chat(SCRIPT_SYSTEM, user, 4000, model)));
+      // The user's characters lead the cast exactly as they wrote them, whatever the model returned.
+      const rest = script.characters.filter((c) => !cast.some((given) => given.name === c.name));
+      return { ...script, characters: [...cast, ...rest].slice(0, 4) };
     } catch (error) {
       lastError = error;
     }
@@ -136,45 +144,29 @@ Always:
 - Describe change, not appearance. Do not restate what the keyframe shows.
 - Refer to characters by name plus one visible trait, since the video model only knows what it sees.
 - Use animation language where it fits: a burst of fluid full animation then a held frame, a limb that smears across a swing, one high-contrast impact frame.
+- Keep direction consistent. Things travel the way they face in the keyframe: a vehicle drives forwards, a runner runs forwards. Whoever flees moves away from what chases them in every shot, and whoever chases moves toward them. From one shot to the next, keep the same screen direction unless a shot shows the turn. State the direction of travel in each shot where something travels.
 - Real time, no slow motion, unless the script asks for it.
 - Never write "subtle", "gentle", "slight", "parallax", or a camera move over a pose that does not change.`;
 
-const PlanSchema = z.object({
-  shots: z
-    .array(
-      z.object({
-        seconds: z.number().positive().max(60),
-        camera: z.string().min(3).max(300),
-        action: z.string().min(10).max(700),
-        moving: z.string().min(10).max(700),
-        line: z.object({ speaker: z.string().max(60), tone: z.string().max(120), text: z.string().max(300) }).nullish(),
-      }),
-    )
-    .min(1)
-    .max(8),
-  sound: z.string().min(3).max(500),
-});
-
 /**
  * Plans the film: the director looks at the lettered page and at every keyframe, and fills
- * in a shot plan that code renders into the video prompt. The plan is structured so that
- * no shot can skip its camera, its staging or the inventory of what moves, whatever the
- * scene is. Falls back to a plan built from the script alone.
+ * in a shot plan that code later renders into the video prompt. The plan is structured so
+ * that no shot can skip its camera, its staging or the inventory of what moves, whatever
+ * the scene is. Falls back to a plan built from the script alone.
  */
-export async function writeFilmPrompt(
+export async function writePlan(
   script: Script,
   styleId: string,
   pageUrl: string,
   keyframes: string[],
-  seconds: number,
   language: string,
-) {
-  const fallback = filmPrompt(script, styleId, seconds, language);
+): Promise<Plan> {
+  const fallback = planFromScript(script, language);
   if (!pageUrl.startsWith("https://") || keyframes.some((url) => !url.startsWith("https://"))) return fallback;
   const content: Part[] = [
     {
       type: "text",
-      text: `Clip length: ${seconds} seconds. Dialogue language: ${language}. Art direction: ${getStyle(styleId).anime}\n\nScript:\n${JSON.stringify(script)}\n\nThe lettered page comes first, then keyframes 1 to ${keyframes.length}.`,
+      text: `Dialogue language: ${language}. Art direction: ${getStyle(styleId).anime}\n\nScript:\n${JSON.stringify(script)}\n\nThe lettered page comes first, then keyframes 1 to ${keyframes.length}.`,
     },
     { type: "image_url", image_url: { url: pageUrl } },
     ...keyframes.map((url): Part => ({ type: "image_url", image_url: { url } })),
@@ -182,11 +174,74 @@ export async function writeFilmPrompt(
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const plan = PlanSchema.parse(parseJson(await chat(PLAN_SYSTEM, content, 5000)));
-      if (plan.shots.length !== keyframes.length) continue;
-      return renderShots(filmOpening(styleId, seconds, plan.shots.length, language), plan.shots, plan.sound, seconds);
+      if (plan.shots.length === keyframes.length) return plan;
     } catch {
       // Retry once, then use the script-only plan.
     }
   }
   return fallback;
+}
+
+/**
+ * Transcribes a finished film's audio, to check that every line was actually spoken.
+ * Returns null when no transcription model is configured or the call fails; the check is
+ * then skipped rather than reported as a problem.
+ */
+export async function transcribe(filmUrl: string): Promise<string | null> {
+  const base = process.env.DIRECTOR_BASE_URL ?? process.env.AJROUTER_BASE_URL;
+  const key = process.env.DIRECTOR_API_KEY ?? process.env.AJROUTER_API_KEY;
+  const model = process.env.DIRECTOR_TRANSCRIBE_MODEL;
+  if (!base || !key || !model) return null;
+  try {
+    const film = await fetch(filmUrl, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
+    if (!film.ok) return null;
+    const form = new FormData();
+    form.append("file", new Blob([await film.arrayBuffer()], { type: "video/mp4" }), "film.mp4");
+    form.append("model", model);
+    const res = await fetch(`${base.replace(/\/$/, "")}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) return null;
+    const text: unknown = (await res.json())?.text;
+    return typeof text === "string" ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+const REVIEW_SYSTEM = `You check an AI-animated anime clip for mistakes a viewer would notice at once. For each shot you get what the shot was meant to show, then one image: a strip of frames from that shot in time order, left to right.
+
+Look for these, and only these:
+- direction: something travels against the way it faces (a vehicle driving backwards, a person running backwards), or its screen direction flips between consecutive shots with no turn shown, or someone fleeing moves toward what chases them.
+- staging: a character leaves a surface they should stay on, floats, or passes through a solid object.
+- body: extra, missing or fused limbs or fingers, or a face that deforms.
+- identity: a character's face, hair, colours or outfit changes from one shot to another.
+- frozen: something that should move is identical in every frame of the strip, such as drops or debris hanging in the air.
+- text: on-screen text, subtitles, speech bubbles or panel borders.
+- missing: the shot's main action plainly does not happen.
+
+Report only what is clearly visible in the frames. Small drawing differences between frames are normal animation, not mistakes. If nothing is wrong, return an empty list. At most 5 issues, worst first.
+
+Return only JSON, no markdown fence: { "issues": [ { "shot": number, "problem": string } ] } where "problem" is one plain sentence of at most 18 words saying what a viewer sees.`;
+
+const ReviewSchema = z.object({
+  issues: z.array(z.object({ shot: z.number().int().min(1).max(8), problem: z.string().max(240) })).max(5),
+});
+
+/** Looks at frame strips of a finished film, one per shot, for the usual AI video mistakes. */
+export async function reviewFilm(plan: Plan, strips: string[]) {
+  const content: Part[] = [{ type: "text", text: `The clip has ${strips.length} shots.` }];
+  strips.forEach((strip, index) => {
+    const shot = plan.shots[index];
+    content.push({ type: "text", text: `Shot ${index + 1} was meant to show: ${shot?.action ?? ""} ${shot?.moving ?? ""}` });
+    content.push({ type: "image_url", image_url: { url: strip } });
+  });
+  try {
+    return ReviewSchema.parse(parseJson(await chat(REVIEW_SYSTEM, content, 3000))).issues;
+  } catch {
+    return [];
+  }
 }

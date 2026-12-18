@@ -4,8 +4,12 @@ import { handler } from "@/lib/http";
 
 export const maxDuration = 120;
 
-/** Idea in, one-page script out. */
+/** Idea in, one-page script out. Characters the user designed up front lead the cast. */
 export const POST = handler(
-  z.object({ idea: z.string().trim().min(3).max(600), style: z.string().max(20) }),
-  async ({ idea, style }) => ({ script: await writeScript(idea, style) }),
+  z.object({
+    idea: z.string().trim().min(3).max(600),
+    style: z.string().max(20),
+    cast: z.array(z.object({ name: z.string().trim().min(1).max(40), look: z.string().max(800) })).max(3).default([]),
+  }),
+  async ({ idea, style, cast }) => ({ script: await writeScript(idea, style, cast) }),
 );

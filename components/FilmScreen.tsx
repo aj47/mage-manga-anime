@@ -1,24 +1,31 @@
 "use client";
 
-import { Download, Play, RotateCw, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Check, Download, Play, RotateCw, SlidersHorizontal } from "lucide-react";
 import { useRef, useState } from "react";
 import { downloadUrl } from "@/lib/client/api";
-import { FILM_MODELS, FORMATS, LANGUAGES, type FilmOptions } from "@/lib/film";
+import { FILM_MODELS, FORMATS, LANGUAGES, estimateFilm, filmModel, gems, type FilmOptions } from "@/lib/film";
 import type { Film } from "@/lib/types";
 import { Elapsed } from "./Elapsed";
+import { ShotsReview } from "./ShotsReview";
 
 interface Props {
+  projectId: string;
+  versionId?: string;
   /** The finished page this film is made from, if there is one yet. */
   pageUrl?: string;
   film?: Film;
   options: FilmOptions;
+  /** How many shots the film will have: one per panel. */
+  shots: number;
   fileName: string;
   onOptions: (options: FilmOptions) => void;
-  onAnimate: () => void;
+  /** Starts a film. With `review`, it pauses once the keyframes and shot plan exist. */
+  onAnimate: (review: boolean) => void;
+  onChoose: (take: number) => void;
 }
 
-/** The screen: an invitation to animate, then the keyframes arriving, then the film itself. */
-export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnimate }: Props) {
+/** The screen: an invitation to animate, the keyframes arriving, the shot review, then the film. */
+export function FilmScreen({ projectId, versionId, pageUrl, film, options, shots, fileName, onOptions, onAnimate, onChoose }: Props) {
   const [showOptions, setShowOptions] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
 
@@ -30,19 +37,28 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
     setFresh(seen === "pending" && film?.status === "ready");
   }
 
+  if (film?.status === "review" && film.plan && versionId) {
+    return <ShotsReview projectId={projectId} versionId={versionId} film={film} />;
+  }
+
   const format = film?.options.format ?? options.format;
   const vertical = format === "9:16";
   const frames = film?.keyframes ?? [];
   const painted = frames.filter((frame) => frame.url);
-  const ready = film?.status === "ready" && film.url;
+  const take = film?.status === "ready" ? film.takes[film.chosen] : undefined;
+  const ready = Boolean(take?.url);
   const pending = film?.status === "pending";
   const shape = vertical ? "mx-auto aspect-[9/16] max-h-[70dvh]" : "aspect-video w-full";
-  const model = FILM_MODELS.find((m) => m.id === options.model)!;
+  const model = filmModel(options.model);
+  // Frames already painted in this format are reused, so they are not charged again.
+  const reusable = film?.options.format === options.format && painted.length === shots;
+  const cost = estimateFilm(options, shots, reusable ? 0 : shots);
   const summary = [
     model.label,
     options.resolution,
     FORMATS.find((f) => f.id === options.format)!.label,
     LANGUAGES.find((l) => l.id === options.language)!.label,
+    ...(options.takes === 2 ? ["2 takes"] : []),
   ].join(" · ");
 
   const optionsPanel = (
@@ -64,7 +80,7 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
         value={options.model}
         choices={FILM_MODELS.map((m) => ({ id: m.id, label: m.label, hint: m.hint }))}
         onChange={(id) => {
-          const next = FILM_MODELS.find((m) => m.id === id)!;
+          const next = filmModel(id);
           onOptions({ ...options, model: next.id, resolution: next.resolutions[0] });
         }}
       />
@@ -74,6 +90,16 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
         choices={model.resolutions.map((r) => ({ id: r, label: r }))}
         onChange={(id) => onOptions({ ...options, resolution: id })}
       />
+      <Choice
+        label="Takes"
+        value={String(options.takes)}
+        choices={[
+          { id: "1", label: "One" },
+          { id: "2", label: "Two, pick the better", hint: "Renders the film twice from the same shots" },
+        ]}
+        onChange={(id) => onOptions({ ...options, takes: id === "2" ? 2 : 1 })}
+      />
+      <p className="self-end text-sm text-fog">About {gems(cost)} gems with these settings.</p>
     </div>
   );
   const optionsButton = (
@@ -93,8 +119,8 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
       {ready ? (
         <video
           ref={video}
-          key={film.url}
-          src={film.url}
+          key={take!.url}
+          src={take!.url}
           controls
           playsInline
           loop
@@ -141,7 +167,7 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
                 <p className="mx-auto mt-2 max-w-sm text-sm text-fog">{film.error}</p>
                 <button
                   type="button"
-                  onClick={onAnimate}
+                  onClick={() => onAnimate(false)}
                   className="mx-auto mt-5 flex items-center gap-2 rounded-full bg-seal px-5 py-2.5 text-sm font-medium text-white"
                 >
                   <RotateCw className="size-4" />
@@ -152,7 +178,7 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
               <>
                 <button
                   type="button"
-                  onClick={onAnimate}
+                  onClick={() => onAnimate(false)}
                   disabled={!pageUrl}
                   className="mx-auto flex items-center gap-3 rounded-full bg-seal py-3 pl-4 pr-6 text-lg font-medium text-white transition enabled:hover:scale-[1.03] enabled:hover:brightness-110 disabled:bg-ash disabled:text-fog"
                 >
@@ -163,10 +189,22 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
                 </button>
                 <p className="mx-auto mt-4 max-w-xs text-sm text-fog">
                   {pageUrl
-                    ? "One anime film, every panel a shot, with voices and sound."
+                    ? `One anime film, every panel a shot, with voices and sound. About ${gems(cost)} gems.`
                     : "The film is made from your finished page."}
                 </p>
-                {pageUrl && <div className="mt-5 flex justify-center">{optionsButton}</div>}
+                {pageUrl && (
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      title="See each keyframe and how it will move, and change either, before the film is rendered"
+                      onClick={() => onAnimate(true)}
+                      className="rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+                    >
+                      Review shots first
+                    </button>
+                    {optionsButton}
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -200,11 +238,28 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
         </ol>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {ready && (
-          <>
+      {ready && film && (
+        <>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {film.takes.length > 1 && (
+              <div role="radiogroup" aria-label="Take" className="flex rounded-full border border-ash p-0.5">
+                {film.takes.map((each, index) => (
+                  <button
+                    key={each.requestId}
+                    type="button"
+                    role="radio"
+                    aria-checked={film.chosen === index}
+                    disabled={each.status !== "ready"}
+                    onClick={() => onChoose(index)}
+                    className={`rounded-full px-3.5 py-1.5 text-sm transition disabled:opacity-40 ${film.chosen === index ? "bg-paper text-ink" : "text-fog hover:text-paper"}`}
+                  >
+                    Take {index + 1}
+                  </button>
+                ))}
+              </div>
+            )}
             <a
-              href={downloadUrl(film.url!, fileName)}
+              href={downloadUrl(take!.url!, fileName)}
               download={fileName}
               className="flex items-center gap-2 rounded-full bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:bg-white"
             >
@@ -213,18 +268,64 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
             </a>
             <button
               type="button"
-              onClick={onAnimate}
+              title="Render again from the same frames and shots"
+              onClick={() => onAnimate(false)}
               className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
             >
               <RotateCw className="size-4" />
-              Animate again
+              Retake
             </button>
-          </>
-        )}
-        {ready && optionsButton}
-      </div>
-      {ready && showOptions && <div className="mt-3 animate-rise rounded-xl border border-ash bg-coal p-4">{optionsPanel}</div>}
+            <button
+              type="button"
+              title="Change a frame or how a shot moves, then render again"
+              onClick={() => onAnimate(true)}
+              className="rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+            >
+              Edit shots
+            </button>
+            {optionsButton}
+          </div>
+          {showOptions && <div className="mt-3 animate-rise rounded-xl border border-ash bg-coal p-4">{optionsPanel}</div>}
+          <Checked film={film} />
+        </>
+      )}
+    </div>
+  );
+}
 
+/** What the automatic check found in the take on screen. */
+function Checked({ film }: { film: Film }) {
+  const check = film.takes[film.chosen]?.check;
+  if (!check) return null;
+  if (check.status === "checking") {
+    return <p className="mt-4 text-sm text-fog">Checking the film for dropped lines and mistakes</p>;
+  }
+  const problems = check.missing.length + check.issues.length;
+  if (!problems) {
+    return (
+      <p className="mt-4 flex items-center gap-2 text-sm text-fog">
+        <Check className="size-4" />
+        Checked: every line is spoken and no mistakes were spotted.
+      </p>
+    );
+  }
+  return (
+    <div className="mt-4 rounded-xl border border-seal/40 bg-seal/10 p-3.5 text-sm">
+      <p className="flex items-center gap-2 font-medium">
+        <AlertTriangle className="size-4 text-seal" />
+        The check found {problems === 1 ? "something" : `${problems} things`} worth a look
+      </p>
+      <ul className="mt-2 space-y-1 text-paper/90">
+        {check.missing.map((line) => (
+          <li key={line}>Not heard: “{line}”</li>
+        ))}
+        {check.issues.map((issue, index) => (
+          <li key={index}>
+            Shot {issue.shot}: {issue.problem}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-fog">Retake renders it again as is. Edit shots lets you fix the direction first.</p>
     </div>
   );
 }
@@ -232,6 +333,7 @@ export function FilmScreen({ pageUrl, film, options, fileName, onOptions, onAnim
 function Progress({ film, painted }: { film: Film; painted: number }) {
   const total = film.keyframes.length;
   const painting = !total || painted < total;
+  const rendering = film.takes.length > 0;
   return (
     <>
       <p className="flex items-center justify-center gap-2.5 text-sm uppercase tracking-[0.2em] text-seal">
@@ -239,18 +341,18 @@ function Progress({ film, painted }: { film: Film; painted: number }) {
         In production · <Elapsed since={film.createdAt} />
       </p>
       <p className="mt-3 font-display text-3xl uppercase sm:text-4xl">
-        {film.requestId
-          ? `Animating ${film.seconds} seconds`
+        {rendering
+          ? `Animating ${film.seconds} seconds${film.takes.length > 1 ? `, ${film.takes.length} takes` : ""}`
           : painting
             ? `Painting keyframes${total ? ` ${painted}/${total}` : ""}`
-            : "Writing the shot list"}
+            : "Planning the shots"}
       </p>
       <p className="mx-auto mt-3 max-w-sm text-sm text-paper/80">
-        {film.requestId
-          ? "Step 3 of 3. This is the long one, about five minutes at 1080p. You can leave this tab; reloading picks it back up."
+        {rendering
+          ? "The long step, about five minutes at 1080p. You can leave this tab; the title changes when it is ready."
           : painting
-            ? "Step 1 of 3. Each panel is redrawn as a clean anime frame for the animators."
-            : "Step 2 of 3. The director reads your page and plans every shot."}
+            ? "Each panel is redrawn as a clean anime frame for the animators."
+            : "The director studies your page and every frame, and plans how each shot moves."}
       </p>
     </>
   );

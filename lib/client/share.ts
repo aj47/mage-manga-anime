@@ -31,7 +31,7 @@ export async function shareLink(project: Project) {
     idea: project.idea,
     style: project.style,
     pageUrl: version.url,
-    filmUrl: film?.status === "ready" ? film.url : undefined,
+    filmUrl: film?.status === "ready" ? film.takes[film.chosen]?.url : undefined,
     posterUrl: film?.keyframes[0]?.url,
   };
   return `${location.origin}/s#d=${await pack(JSON.stringify(shared))}`;

@@ -147,7 +147,10 @@ img,video{width:100%;border-radius:4px;background:#000}pre{white-space:pre-wrap;
 async function main() {
   const { PAGE_MODELS, VIDEO_MODELS } = await import("../lib/models");
   const { pagePrompt, editPrompt, keyframePrompt } = await import("../lib/prompts");
-  const { writeFilmPrompt } = await import("../lib/director");
+  const { writePlan } = await import("../lib/director");
+  const { renderPlan } = await import("../lib/prompts");
+  const writeFilmPrompt = async (sc: import("../lib/types").Script, st: string, pageUrl: string, kf: string[], secs: number, lang: string) =>
+    renderPlan(await writePlan(sc, st, pageUrl, kf, lang), st, secs, lang);
   const { getStyle, LAYOUTS } = await import("../lib/styles");
   const loadScript = () => JSON.parse(fs.readFileSync(SCRIPT, "utf8")) as { style: string; script: import("../lib/types").Script };
 
