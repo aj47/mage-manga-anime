@@ -279,3 +279,9 @@ AJ asked how equivalent products handle this, then asked for every suggestion th
 **The style travels with the request.** There is no database, so the directions are sent in place of a preset's id and the server keeps nothing. The picture is shrunk in the browser to 640px (about 150 KB) and kept with the scene in local storage, because a redraw needs it again. An edit does not: it works from the page. A share link carries only the word "custom".
 
 **Not done.** Reading the style costs a director call and no gems. The directions cannot be edited by hand yet; the card shows what was read.
+
+## 2026-12-18, exports
+
+**Every piece comes out on its own.** The page and the film could be downloaded whole and nothing else. Export now lists each panel (cut from the page at full resolution along the detected gutters), each anime frame, each shot as a clip cut on the matched cuts with its sound, the subtitles as a SubRip file, and one zip of all of it with the storyboard, shot plan and settings as JSON. Panels, clips and the zip are made in the browser, so they cost nothing and work on Vercel. The zip is written by 60 lines of code with no compression, since pictures and films are already compressed. Checked on the storm example: 19 files, five clips of 2.6 to 3.8 seconds each starting on its first frame, all with sound.
+
+**What can be redone today, and what cannot.** A panel: by an edit aimed at it, or a full redraw. A frame: one at a time, with a correction, in the shot review. A shot's plan: camera, action, line and length, in the shot review. The film: a retake, a draft or a second take. The one thing that cannot be redone alone is a single shot of a finished film, because the film is one generation; that is an open decision.

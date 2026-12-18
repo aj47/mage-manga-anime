@@ -73,6 +73,12 @@ test("review, failure and partial success expose the available actions", () => {
   const html = markup();
   assert.match(html, /Download film/);
   assert.match(html, /Download with subtitles/);
+  // Every piece can be taken out on its own: frames, shots, the subtitle file, or one zip.
+  assert.match(html, /Export · every panel, frame and shot/);
+  assert.match(html, /Frame 1/);
+  assert.match(html, /Shot 1/);
+  assert.match(html, /Subtitles \.srt/);
+  assert.match(html, /Everything in one zip/);
   assert.match(html, /aria-pressed="false"[^>]*>.*?Subtitles/);
   assert.doesNotMatch(html, /<video[^>]*\smuted/);
   assert.match(html, /Download page/);

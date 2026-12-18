@@ -25,6 +25,7 @@ import { getStyle } from "@/lib/styles";
 import { subtitleCues } from "@/lib/subtitles";
 import type { Project } from "@/lib/types";
 import { CastEditor } from "./CastEditor";
+import { ExportPanel } from "./ExportPanel";
 import { FilmScreen } from "./FilmScreen";
 import { usePlayback } from "./Playback";
 import { PageSheet } from "./PageSheet";
@@ -81,12 +82,12 @@ export function Workspace({ project }: { project: Project }) {
   const playback = usePlayback(take?.url, starts);
   // A saved example has subtitles timed to its sound. Otherwise each line gets its shot,
   // and a film voiced in another language is subtitled with the page's own wording.
+  const example = GALLERY.find((g) => g.slug === project.example);
   const cues = useMemo(() => {
-    const example = GALLERY.find((g) => g.slug === project.example);
     if (example) return example.cues;
     if (!film || !take?.url) return undefined;
     return subtitleCues(film.plan, starts, film.seconds, film.options.language === "en" ? undefined : script);
-  }, [project.example, film, take?.url, starts, script]);
+  }, [example, film, take?.url, starts, script]);
   const playing = !!take?.url && !editing;
   const needed = page ? reusableFrames(project, page, options).filter((k) => !k).length : 0;
   const name = slug(script?.title ?? "koma");
@@ -437,6 +438,19 @@ export function Workspace({ project }: { project: Project }) {
               )
             }
           />
+          {page?.url && script && (
+            <ExportPanel
+              key={page.url + (take?.url ?? "")}
+              name={name}
+              pageUrl={page.url}
+              boxes={example?.boxes}
+              frames={film?.keyframes.map((k) => k.url) ?? []}
+              filmUrl={take?.url}
+              starts={starts}
+              cues={cues}
+              story={{ idea: project.idea, style: styleOf(project), script, plan: film?.plan, film: film?.options }}
+            />
+          )}
 
           {script && (
             <details className="group mt-8 border-t border-ash pt-4">
