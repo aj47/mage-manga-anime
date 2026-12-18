@@ -26,10 +26,13 @@ export function ContinuePanel({ project }: { project: Project }) {
   // an earlier page already has its next one.
   const suggest = !planned && (project.series?.page ?? 1) === last;
   const [asking, setAsking] = useState(false);
+  // Asked again for each version of the page: after a redraw or an edit the story goes on
+  // from what is drawn now.
+  const versionId = project.currentVersionId;
   useEffect(() => {
     if (suggest) void suggestNext(project.id);
-  }, [project.id, suggest]);
-  const ideas = suggest ? project.suggestions : [];
+  }, [project.id, versionId, suggest]);
+  const ideas = suggest ? project.ideas?.[versionId ?? ""] : [];
   return (
     <section aria-label="Continue with this cast" className="mt-4 rounded-xl border border-ash p-3 text-sm">
       <h2 className="text-fog">Keep going with {cast.map((c) => c.name).join(", ")}</h2>

@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fixture from "../bakeoff/script.json";
 import { appearance, drawn, fill, tidy } from "../lib/cast";
-import { drawKey, keepsFace, startProject, wantsSheet } from "../lib/client/actions";
-import { getProjects } from "../lib/client/store";
+import { drawKey, keepsFace, startProject, suggestNext, wantsSheet } from "../lib/client/actions";
+import { addProject, getProject, getProjects, patchProject } from "../lib/client/store";
 import { keyframePrompt, pagePrompt, sheetPrompt } from "../lib/prompts";
 import { IDEA_MAX, seriesPages, sharedSheets } from "../lib/series";
 import type { Project, Script } from "../lib/types";
@@ -248,4 +248,34 @@ test("the director offers three ways on from a finished page, and different ones
   assert.match(asked[0], /Already offered, so propose different ones: \["She goes home\."\]/);
   // What a character looks like is no help in deciding what happens next.
   assert.ok(!asked[0].includes(kaede.look));
+});
+
+test("each version of a page gets its own suggestions, asked for once", async (t) => {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem: () => {} } });
+  Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+  const sent: { script: Script; avoid: string[] }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "/api/next");
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ next: ["idea " + sent.length + "a", "idea " + sent.length + "b"] });
+  });
+  const version = (id: string, snapshot: Script) => ({ id, snapshot, note: id, requestId: id, status: "ready" as const, url: "https://cdn.mage.space/" + id, createdAt: 1 });
+  const edited = { ...script, title: "After the edit" };
+  addProject({ id: "ideas", idea: "x", style: "shonen", script, versions: [version("v1", script)], currentVersionId: "v1", films: {}, createdAt: 1 });
+  await suggestNext("ideas");
+  await suggestNext("ideas");
+  assert.equal(sent.length, 1);
+  assert.deepEqual(getProject("ideas")!.ideas, { v1: ["idea 1a", "idea 1b"] });
+  // The page is edited: the new version is asked about on its own storyboard.
+  patchProject("ideas", (p) => ({ ...p, versions: [...p.versions, version("v2", edited)], currentVersionId: "v2" }));
+  await suggestNext("ideas");
+  assert.equal(sent[1].script.title, "After the edit");
+  assert.deepEqual(sent[1].avoid, []);
+  // "Other ideas" replaces this version's and says what was already offered. Going back to v1 asks nothing.
+  await suggestNext("ideas", true);
+  assert.deepEqual(sent[2].avoid, ["idea 2a", "idea 2b"]);
+  patchProject("ideas", (p) => ({ ...p, currentVersionId: "v1" }));
+  await suggestNext("ideas");
+  assert.equal(sent.length, 3);
+  assert.deepEqual(getProject("ideas")!.ideas, { v1: ["idea 1a", "idea 1b"], v2: ["idea 3a", "idea 3b"] });
 });

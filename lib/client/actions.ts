@@ -196,24 +196,29 @@ export async function continueStory(sourceId: string, idea: string, next: boolea
 }
 
 /**
- * Asks the director for three ways the story could go on from this page. Free. With `more`,
- * the ones already shown are replaced by different ones.
+ * Asks the director for three ways the story could go on from the page being shown. Free.
+ * Each version of the page gets its own, so a redraw or an edit is followed by new ones.
+ * With `more`, the ones already shown are replaced by different ones.
  */
 export async function suggestNext(projectId: string, more = false) {
   const project = getProject(projectId);
-  const key = "next:" + projectId;
-  if (!project?.script || locked(projectId) || tracking.has(key) || (project.suggestions && !more)) return;
+  const version = project && currentVersion(project);
+  if (!project?.script || version?.status !== "ready" || locked(projectId)) return;
+  const key = "next:" + projectId + ":" + version.id;
+  const shown = project.ideas?.[version.id];
+  if (tracking.has(key) || (shown && !more)) return;
   tracking.add(key);
+  const keep = (ideas: string[]) => patchProject(projectId, (p) => ({ ...p, ideas: { ...p.ideas, [version.id]: ideas } }));
   try {
     const { next } = await post<{ next: string[] }>("/api/next", {
-      script: currentVersion(project)?.snapshot ?? project.script,
+      script: version.snapshot ?? project.script,
       previous: project.recap,
-      avoid: project.suggestions ?? [],
+      avoid: shown ?? [],
     });
-    patchProject(projectId, (p) => ({ ...p, suggestions: next }));
+    keep(next);
   } catch {
     // Suggestions are a help, not a step: without them the box still takes any idea.
-    patchProject(projectId, (p) => ({ ...p, suggestions: p.suggestions ?? [] }));
+    keep(shown ?? []);
   } finally {
     tracking.delete(key);
   }
