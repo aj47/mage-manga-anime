@@ -6,6 +6,7 @@ import { recap, seriesPages, type SavedCharacter } from "../series";
 import type { StyleInput } from "../styles";
 import type { Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
+import { saveCharacter } from "./account";
 import { analyzeFilm } from "./frames";
 import { addProject, currentVersion, getProject, getProjects, openProject, patchProject, patchVersion } from "./store";
 
@@ -143,7 +144,15 @@ export async function continueStory(sourceId: string, idea: string, next: boolea
   const given = source.script.characters.map((character, index) => {
     const sheet = source.sheets?.[index];
     const ready = sheet?.status === "ready" && sheet.url ? sheet : undefined;
-    return { name: character.name, look: character.look, voice: character.voice, requestId: ready?.requestId ?? "", url: ready?.url };
+    // A character saved to the Mage account is carried by its permanent portrait, which outlives the sheet's 30 days.
+    return {
+      name: character.name,
+      look: character.look,
+      voice: character.voice,
+      requestId: ready?.requestId ?? "",
+      url: ready?.mage?.url ?? ready?.url,
+      mage: ready?.mage,
+    };
   });
   let series: Project["series"];
   let told: string | undefined;
@@ -207,6 +216,25 @@ function setSheet(projectId: string, index: number, sheet: Sheet | null) {
     sheets[index] = sheet;
     return { ...p, sheets };
   });
+}
+
+/**
+ * Saves a character with a finished design sheet to the connected Mage account. Mage keeps
+ * the sheet as the character's portrait for good, so later scenes can cast it after the
+ * sheet itself has expired. The page is not redrawn: the sheet it was drawn from is unchanged.
+ */
+export async function saveToAccount(projectId: string, index: number) {
+  const project = getProject(projectId);
+  const character = project?.script?.characters[index];
+  const sheet = project?.sheets?.[index];
+  if (!character || sheet?.status !== "ready" || !sheet.url || sheet.mage || locked(projectId)) return;
+  const saved = await saveCharacter({ name: character.name.trim() || "Character", look: character.look, voice: character.voice, image: sheet.url });
+  patchProject(projectId, (p) => ({
+    ...p,
+    sheets: p.sheets?.map((s, i) =>
+      s && i === index && s.url === sheet.url ? { ...s, mage: { id: saved.id, handle: saved.handle, url: saved.url } } : s,
+    ),
+  }));
 }
 
 /**
@@ -299,7 +327,7 @@ export async function writeScript(projectId: string) {
       script,
       sheets: script.characters.map((_, i): Sheet | null => {
         const member = given[i];
-        if (member?.url) return { requestId: member.requestId, status: "ready", url: member.url };
+        if (member?.url) return { requestId: member.requestId, status: "ready", url: member.url, mage: member.mage };
         return member?.requestId ? { requestId: member.requestId, status: "pending" } : null;
       }),
     }));

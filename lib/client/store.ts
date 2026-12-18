@@ -4,8 +4,9 @@ import { useSyncExternalStore } from "react";
 import type { PageVersion, Project } from "../types";
 
 /**
- * Projects live in localStorage. There are no accounts, and Mage keeps results on its CDN
- * for 30 days, so the browser only needs to remember scripts, request ids and URLs.
+ * Projects live in localStorage: scripts, request ids and URLs, since Mage keeps results on
+ * its CDN for 30 days. With a Mage account connected, `sync.ts` also keeps them in the
+ * account, so they open on any device; every change stamps `updatedAt` for that merge.
  */
 const KEY = "koma.v2";
 
@@ -39,6 +40,13 @@ function write(next: State) {
   listeners.forEach((listener) => listener());
 }
 
+/** Told which projects changed or were removed, for the account sync. */
+let changed: ((ids: string[], removed?: boolean) => void) | undefined;
+export function onProjectsChanged(listener: typeof changed) {
+  changed = listener;
+}
+const stamp = (p: Project): Project => ({ ...p, updatedAt: Math.max(Date.now(), (p.updatedAt ?? 0) + 1) });
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -58,7 +66,8 @@ export const getProject = (id: string) => read().projects.find((p) => p.id === i
 export const getProjects = () => read().projects;
 
 export function addProject(project: Project) {
-  write({ projects: [project, ...read().projects], activeId: project.id });
+  write({ projects: [stamp(project), ...read().projects], activeId: project.id });
+  changed?.([project.id]);
 }
 
 export function openProject(id: string | null) {
@@ -68,11 +77,36 @@ export function openProject(id: string | null) {
 export function removeProject(id: string) {
   const s = read();
   write({ projects: s.projects.filter((p) => p.id !== id), activeId: s.activeId === id ? null : s.activeId });
+  changed?.([id], true);
 }
 
 export function patchProject(id: string, change: (project: Project) => Project) {
   const s = read();
-  write({ ...s, projects: s.projects.map((p) => (p.id === id ? change(p) : p)) });
+  write({ ...s, projects: s.projects.map((p) => (p.id === id ? stamp(change(p)) : p)) });
+  changed?.([id]);
+}
+
+/**
+ * Takes the account's copies of projects that are newer than this browser's, or missing
+ * here. Returns the ids this browser has a newer copy of, to send back.
+ */
+export function mergeProjects(remote: Project[]) {
+  const s = read();
+  const mine = new Map(s.projects.map((p) => [p.id, p]));
+  const theirs = new Map(remote.map((p) => [p.id, p]));
+  let projects = s.projects.map((p) => {
+    const other = theirs.get(p.id);
+    return other && (other.updatedAt ?? 0) > (p.updatedAt ?? 0) ? other : p;
+  });
+  const added = remote.filter((p) => !mine.has(p.id));
+  if (added.length) projects = [...projects, ...added].sort((a, b) => b.createdAt - a.createdAt);
+  if (added.length || projects.some((p, i) => p !== s.projects[i])) write({ ...s, projects });
+  return s.projects
+    .filter((p) => {
+      const other = theirs.get(p.id);
+      return !p.example && (!other || (other.updatedAt ?? 0) < (p.updatedAt ?? 0));
+    })
+    .map((p) => p.id);
 }
 
 export function patchVersion(projectId: string, versionId: string, change: Partial<PageVersion>) {

@@ -10,7 +10,7 @@ Built on the [Mage API](https://docs.mage.space/api/overview) for the Mage techn
 
 Open the home page and choose any of the five saved scenes. Tap a panel or scrub the player. The other side follows. **See how it was made** opens the scene as a full project: its storyboard, keyframes, shot plan, film and the result of the automatic check. Open the shot plan, or press **Fix shot** on a flag, to see the review screen. Nothing in an example starts a job. **Remix this scene** starts your own from it.
 
-Pick one of four looks, or choose **Your own** and upload any picture drawn the way you want: its style is read off it and used for the page and the film. To direct a scene, choose **Storyboard first**. After drawing the page, select a panel and describe an edit. **Draft first** renders the film on Cherry 2 at 480p for about an eighth of the final price, so the staging, the cuts and the dialogue can be checked before **Render the final**. **Review shots first** opens a timed preview of painted stills. Correct the staging of a single frame, give a long line more time, then decide whether to render. While a film renders, the same stills play with their lines as captions. Once a take is ready, a flag from the check opens the shot it names. **Edit panels** switches the page from playback to editing. **Keep** marks a favorite in this browser. Films play with their sound. **Subtitles** shows the spoken lines on any film, and **Download with subtitles** saves a copy with them drawn into the picture, made in the browser. **Keep going** under a finished page writes the next page of the story, or a new story, with the same cast: looks, voices, design sheets and style carry over, and characters with a design sheet can be cast again from the first screen. **Export** under the film gives every piece as its own file: each panel cut from the page, each anime frame, each shot as a clip with its sound, the subtitles as .srt, or all of it in one zip with the story as JSON. Download while the results are available.
+Pick one of four looks, or choose **Your own** and upload any picture drawn the way you want: its style is read off it and used for the page and the film. To direct a scene, choose **Storyboard first**. After drawing the page, select a panel and describe an edit. **Draft first** renders the film on Cherry 2 at 480p for about an eighth of the final price, so the staging, the cuts and the dialogue can be checked before **Render the final**. **Review shots first** opens a timed preview of painted stills. Correct the staging of a single frame, give a long line more time, then decide whether to render. While a film renders, the same stills play with their lines as captions. Once a take is ready, a flag from the check opens the shot it names. **Edit panels** switches the page from playback to editing. **Keep** marks a favorite in this browser. Films play with their sound. **Subtitles** shows the spoken lines on any film, and **Download with subtitles** saves a copy with them drawn into the picture, made in the browser. **Keep going** under a finished page writes the next page of the story, or a new story, with the same cast: looks, voices, design sheets and style carry over, and characters with a design sheet can be cast again from the first screen. **Export** under the film gives every piece as its own file: each panel cut from the page, each anime frame, each shot as a clip with its sound, the subtitles as .srt, or all of it in one zip with the story as JSON. Download while the results are available. **Connect Mage** signs in with a Mage API key: scenes and stories are kept in the account and open on any device, **Save to Mage** on a designed character puts it in your Mage account for good, and generations use your own gems.
 
 ## Why this is not Story Studio
 
@@ -64,6 +64,9 @@ Every Mage generation is asynchronous. The server submits and returns a request 
 | `app/api/video` | Renders the plan into a prompt and starts one take per request |
 | `app/api/check` | Checks a finished take for dropped lines and visible mistakes |
 | `app/api/account` | Remaining shared demo allowance after access |
+| `app/api/me` | Connects a Mage account by its API key, sealed in a cookie; reports its gems |
+| `app/api/library` | The connected account's scenes, for the browser to merge with its own |
+| `app/api/characters` | Characters in the connected Mage account: list, save from a design sheet, remove |
 | `app/api/jobs/[id]` | Status of a Mage request |
 | `app/api/download` | Streams a Mage result with a filename |
 | `app/s` | Public showcase page for share links and gallery examples |
@@ -72,7 +75,8 @@ Every Mage generation is asynchronous. The server submits and returns a request 
 | `lib/prompts.ts` | Page, edit, design sheet, keyframe and film prompts |
 | `lib/models.ts`, `lib/film.ts` | Model presets, the film options, the draft tier and line timing |
 | `lib/examples.ts`, `lib/examples/` | What produced each gallery film, so an example opens as a project |
-| `lib/client/` | Browser store (localStorage), polling, generation actions, panel detection, share links |
+| `lib/session.ts`, `lib/library.ts` | The sealed Mage key, and each account's saved scenes and character notes |
+| `lib/client/` | Browser store (localStorage), account sync, polling, generation actions, panel detection, share links |
 | `components/` | Prompt screen, manga page, cast and storyboard editors, film screen |
 | `bakeoff/` | Script that runs candidate models on one fixed story and builds a comparison page |
 
@@ -117,7 +121,9 @@ Each run logs gems charged and seconds taken per model.
 
 ## Deploy
 
-Public examples and shared results can be viewed without a code. For paid generation on Vercel, set `ACCESS_CODE`, a positive `DEMO_GEM_LIMIT` (default 30,000), and `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Missing settings leave the deployment view-only. Leave mock mode off for paid runs. Protect other public hosts with equivalent configuration. Keep all keys and codes server-side in environment settings.
+Public examples and shared results can be viewed without a code. For paid generation on Vercel, set `ACCESS_CODE`, a positive `DEMO_GEM_LIMIT` (default 30,000), and `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Missing settings leave the deployment view-only for guests. Leave mock mode off for paid runs. Protect other public hosts with equivalent configuration. Keep all keys and codes server-side in environment settings.
+
+Anyone can instead connect their own Mage account with **Connect Mage**. Set `SESSION_SECRET` (any long random string) on Vercel for this. Connected accounts generate on their own gems with no code, save characters to their Mage account, and keep their scenes in the same Upstash Redis. Local development keeps a generated secret in `.koma-session-secret` and each account's scenes in `.koma-library/`.
 
 The shared ledger stores operation IDs and server estimates under a hashed `DEMO_BUDGET_ID`. Each new job reserves its estimate atomically before submission. Replays with the same operation ID use the original reservation. Failed and uncertain jobs retain their reservation. Changing the budget ID creates a new allowance. This limits estimated Mage spend. It cannot cap actual charges if model prices change or cover external director costs.
 

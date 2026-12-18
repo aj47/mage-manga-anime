@@ -1,8 +1,9 @@
 "use client";
 
-import { ImageUp, Plus, Sparkles, X } from "lucide-react";
-import { useRef } from "react";
-import { designCharacter, editScript, trackSheet } from "@/lib/client/actions";
+import { BookmarkPlus, Check, ImageUp, Plus, Sparkles, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { designCharacter, editScript, saveToAccount, trackSheet } from "@/lib/client/actions";
+import { useAccount } from "@/lib/client/account";
 import { fileToDataUrl } from "@/lib/client/image";
 import { GEMS } from "@/lib/film";
 import type { Project } from "@/lib/types";
@@ -177,6 +178,39 @@ function Portrait({ project, index }: { project: Project; index: number }) {
           }}
         />
       </div>
+      <SaveToMage project={project} index={index} />
     </div>
+  );
+}
+
+/** Keeps a designed character in the person's Mage account, to cast in any later scene. */
+function SaveToMage({ project, index }: { project: Project; index: number }) {
+  const account = useAccount();
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const sheet = project.sheets?.[index];
+  if (sheet?.mage)
+    return (
+      <p className="mt-1 truncate text-center text-[11px] text-fog" title="Saved in your Mage account. Its portrait does not expire.">
+        <Check className="mr-0.5 inline size-3" />@{sheet.mage.handle}
+      </p>
+    );
+  if (!account.connected || sheet?.status !== "ready" || !sheet.url || project.example) return null;
+  return (
+    <button
+      type="button"
+      disabled={state === "saving"}
+      title="Save to your Mage account. The portrait is kept for good, so you can cast this character in later scenes. Free."
+      onClick={() => {
+        setState("saving");
+        saveToAccount(project.id, index).then(
+          () => setState("idle"),
+          () => setState("failed"),
+        );
+      }}
+      className="mt-1 flex w-full items-center justify-center gap-1 rounded-md border border-ash py-1.5 text-xs transition enabled:hover:border-fog disabled:opacity-40"
+    >
+      <BookmarkPlus className="size-3.5" />
+      {state === "saving" ? "Saving…" : state === "failed" ? "Retry save" : "Save to Mage"}
+    </button>
   );
 }

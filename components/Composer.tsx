@@ -11,7 +11,8 @@ import { outcomes } from "@/lib/outcomes";
 import { GEMS } from "@/lib/film";
 import { openProject, removeProject } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
-import { savedCharacters } from "@/lib/series";
+import { castable, type SavedCharacter } from "@/lib/series";
+import { lookFor, useAccount } from "@/lib/client/account";
 import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
@@ -37,7 +38,24 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
   const example = GALLERY[choice];
   const stats = outcomes(recents);
   // Characters from earlier scenes that have a design sheet can be cast again as they are.
-  const saved = savedCharacters(recents).filter((c) => !cast.some((m) => !("image" in m) && m.url === c.url));
+  const account = useAccount();
+  const saved = castable(recents, account.characters).filter((c) => !cast.some((m) => !("image" in m) && m.url === c.url));
+  const [describing, setDescribing] = useState<string>();
+  // A character made in the Mage app has a portrait but no written look; read one from it before casting.
+  async function pick(character: SavedCharacter) {
+    let chosen = character;
+    if (character.mage && !character.look.trim()) {
+      setDescribing(character.mage.id);
+      try {
+        chosen = { ...character, look: await lookFor(character.mage.id) };
+      } catch {
+        /* Cast it anyway: the portrait still goes with every draw. */
+      } finally {
+        setDescribing(undefined);
+      }
+    }
+    setCast((list) => (list.length < 3 ? [...list, chosen] : list));
+  }
   const uploads = cast.filter((m) => "image" in m).length;
   const ready = !preview && !loading && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
   async function readStyle(file: File) {
@@ -172,18 +190,23 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
             )}
             {saved.length > 0 && cast.length < 3 && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2 text-xs text-fog">
-                <span>From your scenes</span>
+                <span>{account.characters.length ? "Your characters" : "From your scenes"}</span>
                 {saved.map((character) => (
                   <button
                     key={character.url}
                     type="button"
-                    title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${character.look}`}
-                    onClick={() => setCast((list) => (list.length < 3 ? [...list, character] : list))}
+                    disabled={!!describing}
+                    title={
+                      character.mage
+                        ? `Cast @${character.mage.handle} from your Mage account. Free. ${character.look}`
+                        : `Cast ${character.name} again, drawn from the same design sheet. Free. ${character.look}`
+                    }
+                    onClick={() => void pick(character)}
                     className="flex items-center gap-1.5 rounded-full border border-ash py-0.5 pl-0.5 pr-2 text-paper/90 transition hover:border-fog"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={character.url} alt="" className="size-6 rounded-full object-cover" />
-                    {character.name}
+                    {describing && describing === character.mage?.id ? "Reading…" : character.name}
                   </button>
                 ))}
               </div>

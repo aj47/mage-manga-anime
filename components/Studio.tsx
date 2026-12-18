@@ -1,10 +1,13 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { openProject, useHydrated, useStore } from "@/lib/client/store";
 import { accessHeaders } from "@/lib/client/api";
 import { AccessDialog } from "./AccessDialog";
+import { ConnectDialog } from "./ConnectDialog";
+import { disconnect, refreshAccount, useAccount } from "@/lib/client/account";
+import { flushSync, onSyncState, syncFailed } from "@/lib/client/sync";
 import { Composer } from "./Composer";
 import { Workspace } from "./Workspace";
 
@@ -16,10 +19,18 @@ export function Studio() {
   const [mock, setMock] = useState(false);
   const [preview, setPreview] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const account = useAccount();
+  const [connecting, setConnecting] = useState(false);
+  const unsynced = useSyncExternalStore(onSyncState, syncFailed, () => false);
+  useEffect(() => {
+    window.addEventListener("pagehide", flushSync);
+    return () => window.removeEventListener("pagehide", flushSync);
+  }, []);
   useEffect(() => {
     let revision = 0;
     function refresh() {
       const id = ++revision;
+      void refreshAccount();
       fetch("/api/account", { headers: accessHeaders() })
         .then((res) => res.json())
         .then((data) => {
@@ -54,7 +65,37 @@ export function Studio() {
         <div className="flex items-center gap-4">
           {mock && <span className="text-xs text-fog">Mock · fixed results</span>}
           {preview && <span className="text-sm text-fog">View only</span>}
-          {balance !== null && (
+          {account.connected ? (
+            <span className="flex items-center gap-2 text-sm text-fog">
+              <span title={unsynced ? "Some changes are not saved to your account yet. They are safe in this browser and will be retried." : "Connected to your Mage account"}>
+                Mage{account.gems !== null && ` · ${account.gems.toLocaleString()} gems`}
+                {unsynced && " · not synced"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm("Disconnect this browser from your Mage account? Your scenes stay in your account and in this browser."))
+                    void disconnect();
+                }}
+                className="rounded-full border border-ash px-2.5 py-1 text-xs transition hover:border-fog"
+              >
+                Disconnect
+              </button>
+            </span>
+          ) : (
+            account.canConnect &&
+            account.library && (
+              <button
+                type="button"
+                onClick={() => setConnecting(true)}
+                title="Save your scenes and characters to your Mage account and generate with your own gems"
+                className="rounded-full border border-ash px-3.5 py-1.5 text-sm transition hover:border-fog"
+              >
+                {account.expired ? "Reconnect Mage" : "Connect Mage"}
+              </button>
+            )
+          )}
+          {!account.connected && balance !== null && (
             <span className="text-sm text-fog" title="Remaining estimated shared demo allowance">
               Demo · {balance.toLocaleString()} gems
             </span>
@@ -79,6 +120,7 @@ export function Studio() {
       {hydrated &&
         (project ? <Workspace key={project.id} project={project} /> : <Composer recents={projects} preview={preview} />)}
       <AccessDialog />
+      {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}
     </>
   );
 }

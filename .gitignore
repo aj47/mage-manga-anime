@@ -44,3 +44,5 @@ next-env.d.ts
 # local
 bakeoff/out
 .koma-budget-*
+.koma-session-secret
+.koma-library
