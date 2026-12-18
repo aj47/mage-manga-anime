@@ -80,6 +80,11 @@ export const FilmOptionsSchema = z
     model: z.enum(["cherry-2-pro", "magi-2", "cherry-2", "seedance-2.5"]),
     resolution: z.string().max(8),
     takes: z.union([z.literal(1), z.literal(2)]).default(1),
+    /**
+     * Stop on the still preview when the director flags a shot, instead of rendering. Off
+     * unless the user turns it on: asking for a film makes a film.
+     */
+    pause: z.boolean().optional(),
   })
   .refine((o) => (filmModel(o.model).resolutions as readonly string[]).includes(o.resolution));
 export type FilmOptions = z.infer<typeof FilmOptionsSchema>;

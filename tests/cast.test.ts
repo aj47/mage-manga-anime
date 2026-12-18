@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fixture from "../bakeoff/script.json";
 import { appearance, drawn, fill, tidy } from "../lib/cast";
-import { animateStory, pagesToAnimate, storyFilmCost } from "../lib/client/actions";
+import { animateStory, pagesToAnimate, pagesWaiting, renderWaiting, storyFilmCost, waitingFilmCost } from "../lib/client/actions";
 import { DEFAULT_FILM_OPTIONS, draftOptions, estimateFilm } from "../lib/film";
 import { planFromScript } from "../lib/prompts";
 import { drawKey, keepsFace, removePage, reviseStoryboard, revisePage, startProject, suggestNext, undoRewrite, wantsSheet } from "../lib/client/actions";
@@ -442,4 +442,17 @@ test("a whole story is animated in one go: every drawn page without a film, each
   for (const id of ["a1", "a2"]) assert.equal(getProject(id)!.films.v.takes[0]?.status, "ready");
   assert.equal(getProject("a3")!.films.v.options.resolution, "1080p");
   assert.equal(getProject("a5")!.films.v, undefined);
+
+  // Films that stopped on their shot review are sent to render together, at the price of the render alone.
+  const held = { ...film(), takes: [], status: "review" as const };
+  const waiting = [drawn(6, { films: { v: held } }), drawn(7, { films: { v: held } }), drawn(8)];
+  waiting.forEach((p) => addProject(p));
+  assert.deepEqual(pagesWaiting(waiting).map((p) => p.id), ["a6", "a7"]);
+  assert.equal(waitingFilmCost(waiting), 2 * estimateFilm(DEFAULT_FILM_OPTIONS, shots, 0));
+  videos.length = 0;
+  await renderWaiting(waiting);
+  for (let i = 0; i < 200; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(videos.length, 2);
+  for (const id of ["a6", "a7"]) assert.equal(getProject(id)!.films.v.takes[0]?.status, "ready");
+  assert.equal(getProject("a8")!.films.v, undefined);
 });

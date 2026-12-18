@@ -3,7 +3,17 @@
 import { BookOpen, ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { animateStory, approveStoryboard, pageFilmCost, pagesToAnimate, storyFilmCost, STORY_PAGES_AT_ONCE } from "@/lib/client/actions";
+import {
+  animateStory,
+  approveStoryboard,
+  pageFilmCost,
+  pagesToAnimate,
+  pagesWaiting,
+  renderWaiting,
+  storyFilmCost,
+  STORY_PAGES_AT_ONCE,
+  waitingFilmCost,
+} from "@/lib/client/actions";
 import { ask } from "@/lib/client/confirm";
 import { currentVersion, openProject } from "@/lib/client/store";
 import { DEFAULT_FILM_OPTIONS, draftOptions, filmModel, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
@@ -48,6 +58,8 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   // The whole story is animated with the options chosen on the page that is open.
   const options = pages.find((p) => p.id === current)?.filmOptions ?? DEFAULT_FILM_OPTIONS;
   const final = pagesToAnimate(pages);
+  // Films that stopped on their shot review can be sent to render together.
+  const held = pagesWaiting(pages);
   const drafts = isDraft(options) ? [] : pagesToAnimate(pages, true);
   const animateAll = async (draft: boolean) => {
     const list = draft ? drafts : final;
@@ -158,6 +170,36 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
             className="flex items-center gap-1.5 rounded-full border border-ash px-3 py-1.5 transition hover:border-fog"
           >
             <Play className="size-3.5" /> Watch the story
+          </button>
+        )}
+        {held.length > 0 && (
+          <button
+            type="button"
+            title="These films stopped on their shot review. This renders each one as planned."
+            onClick={async () => {
+              const count = `${held.length} film${held.length === 1 ? "" : "s"}`;
+              const go = await ask({
+                title: `Render ${count}?`,
+                confirm: `Render ${count} · ~${gems(waitingFilmCost(pages))} gems`,
+                body: (
+                  <>
+                    <p>
+                      {held.length === 1 ? "This page has" : "These pages have"} painted frames and a shot plan, and stopped
+                      for a look before the render: {held.map((p) => `page ${p.series?.page}`).join(", ")}.
+                    </p>
+                    <p className="mt-2">
+                      Each is rendered as planned, at the same time, about 5 minutes at 1080p. To change a shot first, open
+                      that page instead.
+                    </p>
+                  </>
+                ),
+              });
+              if (go) void renderWaiting(pages);
+            }}
+            className="flex items-center gap-1.5 rounded-full bg-seal px-3 py-1.5 font-semibold text-ink transition hover:brightness-110"
+          >
+            <Play className="size-3.5" fill="currentColor" /> Render {held.length} waiting film{held.length === 1 ? "" : "s"} · ~
+            {gems(waitingFilmCost(pages))} gems
           </button>
         )}
         {drawn.length > 1 && final.length > 0 && (

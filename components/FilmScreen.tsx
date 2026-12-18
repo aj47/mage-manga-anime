@@ -164,6 +164,15 @@ export function FilmScreen({
         ]}
         onChange={(id) => onOptions({ ...options, takes: id === "2" ? 2 : 1 })}
       />
+      <Choice
+        label="If the director flags a shot"
+        value={options.pause ? "pause" : "render"}
+        choices={[
+          { id: "render", label: "Render anyway", hint: "The flags are kept with the shots and can be read afterwards" },
+          { id: "pause", label: "Pause for me", hint: "Stops on the still preview before the render is paid for" },
+        ]}
+        onChange={(id) => onOptions({ ...options, pause: id === "pause" })}
+      />
       <p className="self-end text-sm text-fog">About {gems(cost)} gems with these settings.</p>
     </div>
   );
@@ -237,6 +246,8 @@ export function FilmScreen({
             These are the shots as planned, held as stills while the film renders
             {isDraft(film.options) ? ", usually a minute or two" : ", about five minutes at 1080p"}. You can leave this
             tab; the title changes when it is ready.
+            {!!film.plan?.concerns?.length &&
+              ` The director flagged ${film.plan.concerns.length} shot${film.plan.concerns.length === 1 ? "" : "s"} before rendering; they are listed under Edit shots.`}
           </p>
         </>
       ) : pending ? (

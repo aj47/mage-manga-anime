@@ -161,13 +161,22 @@ test("local pipeline with fake network and no generation credentials", async (t)
   resume("partial");
   assert.equal(videoOps.length, count);
 
-  addProject(project("warning"));
+  // Asking for a film makes a film: what the director flags is kept with the plan, and
+  // the render goes ahead unless the user asked to be stopped.
+  addProject(project("flagged"));
   issues = true;
-  await animate("warning", { ...options, takes: 2 });
+  await animate("flagged", options);
+  assert.equal(getProject("flagged")!.films.a.status, "ready");
+  assert.equal(getProject("flagged")!.films.a.plan!.concerns!.length, 1);
+  const rendered = videoOps.length;
+  assert.equal(rendered, count + 1);
+
+  addProject(project("warning"));
+  await animate("warning", { ...options, takes: 2, pause: true });
   assert.equal(getProject("warning")!.films.a.status, "review");
-  assert.equal(videoOps.length, count);
+  assert.equal(videoOps.length, rendered);
   await approveShots("warning");
-  assert.equal(videoOps.length, count + 2);
+  assert.equal(videoOps.length, rendered + 2);
   assert.notEqual(videoOps.at(-1), videoOps.at(-2));
   assert(getProject("warning")!.films.a.takes.every((t) => t.status === "ready"));
 

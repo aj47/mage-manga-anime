@@ -788,6 +788,28 @@ export function pagesToAnimate(pages: Project[], draft = false) {
   });
 }
 
+/** The pages of a story whose shots are painted and planned and are waiting for a go-ahead to render. */
+export function pagesWaiting(pages: Project[]) {
+  return pages.filter((p) => {
+    const v = currentVersion(p);
+    const film = v && p.films[v.id];
+    return !p.example && film?.status === "review" && !!film.plan && !film.repaint && film.keyframes.every((k) => k.url);
+  });
+}
+
+/** What rendering those waiting films would cost: their frames are already painted. */
+export function waitingFilmCost(pages: Project[]) {
+  return pagesWaiting(pages).reduce((sum, p) => {
+    const film = p.films[currentVersion(p)!.id];
+    return sum + estimateFilm(film.options, film.keyframes.length, 0);
+  }, 0);
+}
+
+/** Renders every film of a story that is waiting on its shot review, as planned. */
+export async function renderWaiting(pages: Project[]) {
+  await Promise.all(pagesWaiting(pages).map((p) => approveShots(p.id)));
+}
+
 /** What animating one page would cost and how long its film is, with the frames it can reuse left out. */
 export function pageFilmCost(project: Project, options: FilmOptions, draft = false) {
   const chosen = draft ? draftOptions(options) : options;
@@ -898,7 +920,10 @@ async function produceFilm(id: string, vid: string) {
     const plan = current.plan ?? (await planFilm(id, vid));
     if (!current.seconds) setFilm(id, vid, (g) => ({ ...g, seconds: filmSeconds(plan.shots.length, g.options.model) }));
     const v = getProject(id)!.versions.find((v) => v.id === vid)!;
-    const review = current.review || !!plan.concerns?.length || plan.fallback || !!v.warning || !v.snapshot;
+    // The director's doubts about the shots stop the film only when the user asked to be
+    // stopped. Otherwise they are kept with the plan and shown beside the film.
+    const doubts = !!plan.concerns?.length || !!plan.fallback || !!v.warning || !v.snapshot;
+    const review = current.review || (!!current.options.pause && doubts);
     setFilm(id, vid, (g) => ({ ...g, plan, status: review ? "review" : "pending" }));
     if (!review) await beginTakes(id, vid);
   } catch (e) {
