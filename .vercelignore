@@ -1,0 +1,9 @@
+# Local-only files. When this file exists Vercel no longer reads .gitignore.
+.env*
+!.env.example
+node_modules
+.next
+.vercel
+bakeoff/out
+tsconfig.tsbuildinfo
+.koma-budget-*
