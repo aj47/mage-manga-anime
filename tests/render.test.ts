@@ -18,6 +18,9 @@ test("the composer renders a paired example, five choices and a style-aware remi
   assert.match(markup, /example<\/textarea>/);
   assert.match(markup, /aria-checked="true" aria-label="Soft and sweet \(Shojo\)"/);
   assert.equal(markup.match(/src="\/styles\/\w+\.jpg"/g)?.length, 4);
+  // Four given styles, and a fifth card for a style of the user's own.
+  assert.equal(markup.match(/role="radio"/g)?.length, 5);
+  assert.match(markup, /Upload a picture to use its style/);
   assert.doesNotMatch(markup, /autoPlay/i);
   // Films play with their sound: a muted player hides the voices the film was made for.
   assert.doesNotMatch(markup, /<video[^>]*\smuted/);

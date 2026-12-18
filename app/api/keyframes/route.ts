@@ -5,6 +5,7 @@ import { submit } from "@/lib/mage";
 import { keyframeModel } from "@/lib/models";
 import { keyframePrompt } from "@/lib/prompts";
 import { ScriptSchema } from "@/lib/types";
+import { StyleSchema } from "@/lib/styles";
 
 /**
  * Starts the keyframes: each panel of the page redrawn as a clean anime frame, with no
@@ -17,7 +18,7 @@ export const POST = handler(
     .object({
       operation: z.string().uuid(),
       script: ScriptSchema,
-      style: z.string().max(20),
+      style: StyleSchema,
       pageUrl: z.string().max(600),
       format: z.enum(["16:9", "9:16"]),
       sheets: z

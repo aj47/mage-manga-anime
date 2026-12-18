@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowRight, ImageUp, X, Shuffle, ArrowUpRight } from "lucide-react";
+import { ArrowRight, ImageUp, X, Shuffle, ArrowUpRight, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { Playback } from "./Playback";
 import { openExample, startProject, type CastSeed } from "@/lib/client/actions";
 import { hasExample } from "@/lib/examples";
+import { post } from "@/lib/client/api";
 import { fileToDataUrl } from "@/lib/client/image";
 import { outcomes } from "@/lib/outcomes";
 import { GEMS } from "@/lib/film";
 import { openProject, removeProject } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
-import { STYLES } from "@/lib/styles";
+import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
 export function Composer({ recents, preview }: { recents: Project[]; preview?: boolean }) {
@@ -23,13 +24,34 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
   // Characters added here are drawn from the user's own pictures and lead the story's cast.
   const [cast, setCast] = useState<CastSeed[]>([]);
   const picker = useRef<HTMLInputElement>(null);
+  // A style of the user's own: a picture, and the art direction read from it.
+  const [own, setOwn] = useState<CustomStyle & { image: string }>();
+  const [reading, setReading] = useState(false);
+  const [styleError, setStyleError] = useState(false);
+  const stylePicker = useRef<HTMLInputElement>(null);
   const [choice, setChoice] = useState(0);
   const [loading, setLoading] = useState(false);
   const [uploadError, setUploadError] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const example = GALLERY[choice];
   const stats = outcomes(recents);
-  const ready = !preview && !loading && idea.trim().length >= 3;
+  const ready = !preview && !loading && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
+  async function readStyle(file: File) {
+    setReading(true);
+    setStyleError(false);
+    try {
+      // A style needs less detail than a face, and the picture is kept with the scene in this
+      // browser's storage, so it is made small: about 150 KB.
+      const image = await fileToDataUrl(file, 640, 0.82);
+      const read = await post<CustomStyle>("/api/style", { image });
+      setOwn({ ...read, image });
+      setStyle("custom");
+    } catch {
+      setStyleError(true);
+    } finally {
+      setReading(false);
+    }
+  }
   function remix() {
     setIdea(example.idea);
     setStyle(example.style);
@@ -37,7 +59,7 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
     input.current?.select();
   }
   const submit = (review = false) => {
-    if (ready) void startProject(idea.trim(), style, review, cast);
+    if (ready) void startProject(idea.trim(), style, review, cast, own);
   };
 
   return (
@@ -142,7 +164,7 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
               Only add images you have permission to use. Mage and the AI director process them when you start.
             </p>
             <div className="mt-3 border-t border-white/10 pt-3">
-              <div role="radiogroup" aria-label="Art style" className="grid grid-cols-4 gap-2">
+              <div role="radiogroup" aria-label="Art style" className="grid grid-cols-5 items-start gap-2">
                 {STYLES.map((option) => (
                   <button
                     key={option.id}
@@ -166,7 +188,68 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                     <span className="block text-[11px] leading-tight text-fog">{option.label}</span>
                   </button>
                 ))}
+                <div className="relative">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={style === "custom"}
+                    aria-label={own ? "Your own style" : "Upload a picture to use its style"}
+                    title="Upload any picture drawn the way you want. Its style is read off it, not its subject. Free."
+                    disabled={reading}
+                    onClick={() => (own ? setStyle("custom") : stylePicker.current?.click())}
+                    className={`style-card w-full overflow-hidden rounded-lg text-left outline-2 outline-offset-2 transition ${
+                      style === "custom" ? "outline-seal" : "opacity-80 outline-transparent hover:opacity-100"
+                    }`}
+                  >
+                    {own ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={own.image} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />
+                    ) : (
+                      <span className="grid aspect-[4/3] w-full place-items-center rounded-lg border border-dashed border-fog/60 text-fog">
+                        {reading ? <span className="size-2 animate-pulse rounded-full bg-seal" /> : <Plus className="size-5" />}
+                      </span>
+                    )}
+                    <span className="mt-1.5 block text-[13px] font-medium leading-tight text-paper">
+                      {reading ? "Reading it…" : "Your own"}
+                    </span>
+                    <span className="block text-[11px] leading-tight text-fog">{own ? "Uploaded" : "Upload a picture"}</span>
+                  </button>
+                  {own && (
+                    <button
+                      type="button"
+                      aria-label="Remove your style"
+                      onClick={() => {
+                        setOwn(undefined);
+                        if (style === "custom") setStyle(STYLES[0].id);
+                      }}
+                      className="absolute right-1 top-1 rounded-full bg-ink/80 p-1 text-paper"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+                <input
+                  ref={stylePicker}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void readStyle(file);
+                  }}
+                />
               </div>
+              {style === "custom" && own && (
+                <p className="mt-2 text-xs text-fog">
+                  <span className="text-paper/80">Read as:</span> {own.page}
+                </p>
+              )}
+              {styleError && (
+                <p role="alert" className="mt-2 text-sm text-orange-300">
+                  That picture could not be read. Try a JPEG or PNG.
+                </p>
+              )}
               <div className="mt-3 flex w-full items-center justify-between gap-1">
                 <button
                   type="button"
@@ -182,7 +265,7 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                   disabled={!ready}
                   className="flex items-center gap-2 rounded-full bg-seal px-4 py-2.5 text-sm font-semibold text-ink transition enabled:hover:brightness-110 disabled:opacity-40"
                 >
-                  Draw the page · {GEMS.page + cast.length * GEMS.sheet}
+                  Draw the page · {(style === "custom" ? GEMS.edit : GEMS.page) + cast.length * GEMS.sheet}
                   <ArrowRight className="size-4" />
                 </button>
               </div>

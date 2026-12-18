@@ -12,6 +12,7 @@ import {
   writeScript,
   reusableFrames,
   runPage,
+  styleOf,
 } from "@/lib/client/actions";
 import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
@@ -128,7 +129,7 @@ export function Workspace({ project }: { project: Project }) {
     >
       <header className="lg:col-start-2">
         <p className="text-sm font-medium uppercase tracking-[0.2em] text-seal">
-          {getStyle(project.style).plain}
+          {getStyle(styleOf(project)).plain}
           {script && ` · ${script.panels.length} panels`}
         </p>
         <h1 className="mt-3 font-display text-4xl uppercase leading-none sm:text-6xl">

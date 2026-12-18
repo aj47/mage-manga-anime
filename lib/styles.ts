@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Art directions. `page` steers the image model, `anime` steers the video model.
  * `plain` says what the look is to someone who has never heard the manga term, and
@@ -44,8 +46,27 @@ export const STYLES = [
 
 export type StyleId = (typeof STYLES)[number]["id"];
 
-export function getStyle(id: string) {
-  return STYLES.find((s) => s.id === id) ?? STYLES[0];
+/**
+ * A style of the user's own: the two art directions, written from a picture they uploaded.
+ * It travels with every request in place of a preset's id, so the server keeps nothing.
+ */
+export const CustomStyleSchema = z.object({
+  page: z.string().trim().min(8).max(400),
+  anime: z.string().trim().min(8).max(400),
+});
+export type CustomStyle = z.infer<typeof CustomStyleSchema>;
+
+/** What a request names as its style: a preset's id, or the user's own directions. */
+export const StyleSchema = z.union([z.string().max(20), CustomStyleSchema]);
+export type StyleInput = z.infer<typeof StyleSchema>;
+
+const CUSTOM = { id: "custom", label: "Custom", plain: "Custom style", hint: "Drawn in the style of an uploaded picture" };
+
+export function getStyle(style: StyleInput) {
+  if (typeof style !== "string") return { ...CUSTOM, ...style };
+  // The bare id is all a share link carries; it is enough to name the style, not to draw it.
+  if (style === CUSTOM.id) return { ...CUSTOM, page: STYLES[3].page, anime: STYLES[3].anime };
+  return STYLES.find((s) => s.id === style) ?? STYLES[0];
 }
 
 /**

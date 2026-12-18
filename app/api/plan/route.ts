@@ -3,6 +3,7 @@ import { writePlan } from "@/lib/director";
 import { FilmOptionsSchema, filmSeconds, fitLines, languageName } from "@/lib/film";
 import { handler } from "@/lib/http";
 import { ScriptSchema } from "@/lib/types";
+import { StyleSchema } from "@/lib/styles";
 
 export const maxDuration = 120;
 
@@ -15,7 +16,7 @@ export const POST = handler(
   z
     .object({
       script: ScriptSchema,
-      style: z.string().max(20),
+      style: StyleSchema,
       pageUrl: z.string().max(600),
       keyframes: z.array(z.string().max(600)).min(1).max(8),
       options: FilmOptionsSchema,

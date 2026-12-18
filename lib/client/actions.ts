@@ -2,6 +2,7 @@
 
 import { draftOptions, filmSeconds, panelStarts, type FilmOptions, type Plan } from "../film";
 import { exampleProject } from "../examples";
+import type { StyleInput } from "../styles";
 import type { Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
 import { analyzeFilm } from "./frames";
@@ -34,6 +35,7 @@ export function remixExample(id: string) {
     id: mine,
     idea: example.idea,
     style: example.style,
+    customStyle: example.customStyle,
     script: example.script,
     sheets: example.script.characters.map(() => null),
     review: true,
@@ -42,6 +44,12 @@ export function remixExample(id: string) {
     createdAt: Date.now(),
   });
   return mine;
+}
+
+/** What a request sends as the style: a preset's id, or the directions of the user's own. */
+export function styleOf(project: Project): StyleInput {
+  const own = project.style === "custom" ? project.customStyle : undefined;
+  return own ? { page: own.page, anime: own.anime } : project.style;
 }
 
 /** A character added on the first screen: a name and a picture, already shrunk to a data URL. */
@@ -55,7 +63,13 @@ export interface CastSeed {
  * before any art is drawn. With `cast`, each uploaded character gets a look written from
  * its picture and a design sheet, and the story is written around them.
  */
-export async function startProject(idea: string, style: string, review = false, cast: CastSeed[] = []) {
+export async function startProject(
+  idea: string,
+  style: string,
+  review = false,
+  cast: CastSeed[] = [],
+  customStyle?: Project["customStyle"],
+) {
   const id = uid();
   // Held while the cast is prepared, so `resume` does not start the script without it.
   tracking.add(`start:${id}`);
@@ -67,6 +81,7 @@ export async function startProject(idea: string, style: string, review = false, 
     id,
     idea,
     style,
+    customStyle: style === "custom" ? customStyle : undefined,
     review,
     castRequests,
     preparingCast: !!cast.length,
@@ -222,7 +237,7 @@ export async function writeScript(projectId: string) {
     const given = project.given ?? [];
     const { script } = await post<{ script: Script }>("/api/script", {
       idea: project.idea,
-      style: project.style,
+      style: styleOf(project),
       cast: given.map(({ name, look }) => ({ name, look })),
     });
     // The user's characters lead the cast, so their sheets line up with the first entries.
@@ -296,8 +311,10 @@ export async function runPage(id: string, v: PageVersion) {
       const response = await post<{ requestId: string }>("/api/page", {
         operation: v.operation,
         script,
-        style: project.style,
+        style: styleOf(project),
         sheets: v.references,
+        // A fresh draw sees the user's style picture; an edit already has the page to go by.
+        styleImage: v.instruction || project.style !== "custom" ? undefined : project.customStyle?.image,
         edit: v.instruction ? { imageUrl: before, instruction: v.instruction } : undefined,
       });
       requestId = response.requestId;
@@ -439,7 +456,7 @@ export async function animate(
 function inputs(id: string, vid: string) {
   const p = getProject(id)!;
   const v = p.versions.find((v) => v.id === vid)!;
-  return { script: v.snapshot ?? p.script!, style: p.style, pageUrl: v.url!, sheets: v.references ?? designed(p) };
+  return { script: v.snapshot ?? p.script!, style: styleOf(p), pageUrl: v.url!, sheets: v.references ?? designed(p) };
 }
 
 /** Voices for the film. The cast editor's latest wording wins, since a voice needs no redraw. */
@@ -666,7 +683,7 @@ async function runTake(id: string, vid: string, index: number) {
     if (!requestId) {
       if (!take.operation) throw new ApiError("legacy", "Missing submission ID. Choose a new take.");
       const result = await post<{ requestId: string; seconds: number }>("/api/video", {
-        style: getProject(id)!.style,
+        style: styleOf(getProject(id)!),
         plan: film.plan,
         keyframes: film.keyframes.map((k) => k.url),
         options: film.options,

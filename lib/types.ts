@@ -150,7 +150,13 @@ export interface Project {
   receipts?: Record<string, number | null>;
   id: string;
   idea: string;
+  /** A preset's id, or "custom" with `customStyle`. */
   style: string;
+  /**
+   * The user's own style: the art directions read from their picture, and the picture
+   * itself (a small JPEG data URL), which goes to the page model as a style reference.
+   */
+  customStyle?: { page: string; anime: string; image: string };
   script?: Script;
   /** True while the user is reviewing the storyboard before the first page is drawn. */
   review?: boolean;

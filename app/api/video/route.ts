@@ -3,6 +3,7 @@ import { FILM_MODEL_IDS, FilmOptionsSchema, PlanSchema, filmModel, filmSeconds, 
 import { handler } from "@/lib/http";
 import { submit } from "@/lib/mage";
 import { renderPlan } from "@/lib/prompts";
+import { StyleSchema } from "@/lib/styles";
 
 /**
  * Starts the anime film from a shot plan. One multi-shot generation renders every shot in
@@ -14,7 +15,7 @@ export const POST = handler(
   z
     .object({
       operation: z.string().uuid(),
-      style: z.string().max(20),
+      style: StyleSchema,
       plan: PlanSchema,
       keyframes: z.array(z.string().max(600)).min(1).max(8),
       options: FilmOptionsSchema,

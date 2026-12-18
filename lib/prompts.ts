@@ -1,5 +1,5 @@
 import { shotTimes, type Plan } from "./film";
-import { getStyle } from "./styles";
+import { getStyle, type StyleInput } from "./styles";
 import type { Script } from "./types";
 
 function panelLines(script: Script) {
@@ -29,11 +29,15 @@ Three views side by side on a plain white background, left to right: full-body f
 No text, no labels, no background scenery.`;
 }
 
+/** Tells an image model that the last attached image is there for its style and nothing else. */
+const STYLE_NOTE = `\n\nThe last reference image shows the art style to draw this page in. Match how it is drawn: its line work, shading, texture and colour. Take nothing else from it: not its characters, its setting, its layout or any text in it.`;
+
 /**
  * One prompt for the whole page, so the image model keeps style and characters coherent.
  * `designed` names the characters whose design sheets are attached, in attachment order.
+ * With `styleReference`, the user's style picture is attached after them.
  */
-export function pagePrompt(script: Script, styleId: string, designed: string[] = []) {
+export function pagePrompt(script: Script, styleId: StyleInput, designed: string[] = [], styleReference = false) {
   const style = getStyle(styleId);
   return `A complete, professionally drawn manga page: ${style.page}.
 Portrait page with exactly ${script.panels.length} panels in a dynamic layout with varied panel sizes and clean white gutters. Reading order is left to right, top to bottom.
@@ -45,7 +49,9 @@ Setting: ${script.setting}
 
 ${panelLines(script)}
 
-Lettering is in English, in a hand-lettered manga font inside clean white speech bubbles, spelled exactly as written above. Each bubble's tail points at its speaker. No other text, no narration boxes, no page number, no signature, no watermark.${sheetNote(designed)}`;
+Lettering is in English, in a hand-lettered manga font inside clean white speech bubbles, spelled exactly as written above. Each bubble's tail points at its speaker. No other text, no narration boxes, no page number, no signature, no watermark.${sheetNote(designed)}${
+    styleReference ? STYLE_NOTE : ""
+  }`;
 }
 
 export function editPrompt(instruction: string) {
@@ -60,7 +66,7 @@ Change only what the instruction asks for. Keep the panel layout, every other pa
  */
 export function keyframePrompt(
   script: Script,
-  styleId: string,
+  styleId: StyleInput,
   index: number,
   format: "16:9" | "9:16" = "16:9",
   designed: string[] = [],
@@ -88,7 +94,7 @@ ${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}${
 }
 
 /** What separates animation from a still that slides around. Opens every video prompt. */
-export function filmOpening(styleId: string, seconds: number, shots: number, language: string) {
+export function filmOpening(styleId: StyleInput, seconds: number, shots: number, language: string) {
   return `A ${seconds}-second anime sequence of ${shots} shots joined by hard cuts: ${getStyle(styleId).anime}.
 Hand-drawn 2D cel animation, cel-shaded characters over painted backgrounds. Real character animation: bodies change pose, faces act, hair and clothes follow through.
 Each reference image is the key pose of its shot, in order. A shot starts just before its key pose, reaches it, and carries on past it. Anything a reference image shows frozen mid-motion, such as splashes, spray, debris, sparks, smoke, lightning, flying hair or cloth, is in motion in the film: it appears, travels and dissipates. Only solid scenery holds still. Never a still drawing with sliding or scaling layers.
@@ -105,7 +111,7 @@ const stop = (text: string) => text.trim().replace(/[.!?]*$/, ".");
  */
 export function renderPlan(
   plan: Plan,
-  styleId: string,
+  styleId: StyleInput,
   seconds: number,
   language: string,
   voices: { name: string; voice?: string }[] = [],

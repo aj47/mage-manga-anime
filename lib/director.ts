@@ -3,7 +3,7 @@ import { z } from "zod";
 import { words, type Speech } from "./lines";
 import { PlanSchema, type Plan } from "./film";
 import { planFromScript } from "./prompts";
-import { getStyle } from "./styles";
+import { CustomStyleSchema, getStyle, type CustomStyle, type StyleInput } from "./styles";
 import { ScriptSchema, type Script } from "./types";
 
 /**
@@ -84,7 +84,7 @@ function parseJson(text: string) {
 /** `cast` holds characters the user supplied; they lead the cast list exactly as given. */
 export async function writeScript(
   idea: string,
-  styleId: string,
+  styleId: StyleInput,
   cast: { name: string; look: string }[] = [],
 ): Promise<Script> {
   if (process.env.MAGE_MOCK === "1") {
@@ -131,6 +131,39 @@ export async function describeCharacter(image: string) {
     600,
     process.env.DIRECTOR_SCRIPT_MODEL,
   );
+}
+
+const STYLE_SYSTEM = `You are an art director briefing a manga artist and an anime studio on a drawing style. Look only at HOW the picture is drawn, never at what it shows.
+
+Return only a JSON object, no markdown fence: {"page": string, "anime": string}
+
+"page" briefs a manga page drawn in this style, as a comma-separated list of at most 45 words. Start with "black-and-white manga" if the picture has no colour, or "full-colour manga page" if it has. Then give the line quality and weight, the shading method, the texture, the palette, how faces and figures are proportioned, and the mood.
+"anime" briefs an animated film in the same style, as a comma-separated list of at most 35 words: the look of the animation, its colouring and shading, line, lighting and palette. It is always in colour.
+
+Do not describe the subject, the setting or the composition. Do not name artists, studios, titles or characters.`;
+
+/** Reads a drawing style off an uploaded picture, as the two art directions a preset would give. */
+export async function describeStyle(image: string): Promise<CustomStyle> {
+  if (process.env.MAGE_MOCK === "1")
+    return {
+      page: "full-colour manga page, soft watercolour washes, loose pencil outlines, muted earthy palette, gentle rounded faces",
+      anime: "hand-painted watercolour anime, soft diffuse light, pencil-textured outlines, muted earthy palette",
+    };
+  const user: Part[] = [
+    { type: "text", text: "Brief this drawing style." },
+    { type: "image_url", image_url: { url: image } },
+  ];
+  let lastError: unknown;
+  // One retry covers the occasional malformed reply.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const reply = parseJson(await chat(STYLE_SYSTEM, user, 800, process.env.DIRECTOR_SCRIPT_MODEL)) as Record<string, unknown>;
+      return CustomStyleSchema.parse({ page: String(reply.page).slice(0, 400), anime: String(reply.anime).slice(0, 400) });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 const EditSchema = z.object({
@@ -250,7 +283,7 @@ Always:
  */
 export async function writePlan(
   script: Script,
-  styleId: string,
+  styleId: StyleInput,
   pageUrl: string,
   keyframes: string[],
   language: string,

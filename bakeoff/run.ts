@@ -11,6 +11,7 @@
  *   pnpm bakeoff shots <panel|all> <model...>  keyframes animated as first frames, one clip per shot
  *   pnpm bakeoff multi <model...>            one multi-shot clip with all keyframes as references
  *   pnpm bakeoff story "<idea>" [style] --tag n  the whole pipeline on a new idea, as the app runs it
+ *   pnpm bakeoff style <picture.jpg> --tag n  a page in a style read off a picture, as the app draws it
  *   pnpm bakeoff report                      rebuild bakeoff/out/index.html
  *
  * Options: --seconds 10  --res draft|<token>  --lang Japanese  --format 9:16  --tag name  --max-gems 3000 (stop before a stage if the balance
@@ -198,6 +199,24 @@ async function main() {
       image: urls[0],
       additional_images: urls.slice(1),
       prompt: await writeFilmPrompt(story, storyStyle, page.url, urls as string[], Number(length), langFlag),
+    });
+    return report();
+  }
+
+  if (stage === "style") {
+    // style <picture.jpg> --tag <name>: the user's own style, on the fixed script. The picture
+    // should already be a small JPEG, as the browser makes it (768px on the long side).
+    const { describeStyle } = await import("../lib/director");
+    const image = "data:image/jpeg;base64," + fs.readFileSync(rest[0]).toString("base64");
+    const own = await describeStyle(image);
+    console.log(JSON.stringify(own, null, 2));
+    const tag = tagFlag || "style";
+    const pageM = PAGE_MODELS["gpt-image-2.6"];
+    await run(`${tag}-page`, "style", "gpt-image-2.6", pageM.architecture, {
+      ...pageM.params,
+      prompt: pagePrompt(loadScript().script, own, [], true),
+      image,
+      additional_images: [],
     });
     return report();
   }

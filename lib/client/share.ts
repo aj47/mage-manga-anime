@@ -86,7 +86,7 @@ export async function readShare(hash: string): Promise<Shared | null> {
         title: z.string().max(100),
         logline: z.string().max(500),
         idea: z.string().max(600),
-        style: z.enum(["colour", "shonen", "seinen", "shojo"]),
+        style: z.enum(["colour", "shonen", "seinen", "shojo", "custom"]),
         pageUrl: url,
         filmUrl: url.optional(),
         posterUrl: url.optional(),
