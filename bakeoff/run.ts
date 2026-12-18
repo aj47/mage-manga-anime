@@ -58,10 +58,20 @@ const results: Result[] = fs.existsSync(RESULTS) ? JSON.parse(fs.readFileSync(RE
 const save = () => fs.writeFileSync(RESULTS, JSON.stringify(results, null, 2));
 
 async function mage(pathname: string, init?: RequestInit) {
-  const r = await fetch(BASE + pathname, {
-    ...init,
-    headers: { Authorization: `Bearer ${process.env.MAGE_API_KEY}`, "Content-Type": "application/json" },
-  });
+  // Status reads are retried on network errors, so a blip does not abandon a paid generation.
+  // Submits are not, since a retry could start (and charge for) a second one.
+  let r: Response | undefined;
+  for (let attempt = 0; !r; attempt++) {
+    try {
+      r = await fetch(BASE + pathname, {
+        ...init,
+        headers: { Authorization: `Bearer ${process.env.MAGE_API_KEY}`, "Content-Type": "application/json" },
+      });
+    } catch (error) {
+      if (init?.method === "POST" || attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${r.status} ${body?.error?.code}: ${body?.error?.message}${body?.error?.gems_required ? ` (needs ${body.error.gems_required} gems)` : ""}`);
   return body;
