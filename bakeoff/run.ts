@@ -10,6 +10,7 @@
  *   pnpm bakeoff keyframes <key> [model]      each panel redrawn as a 16:9 anime frame
  *   pnpm bakeoff shots <panel|all> <model...>  keyframes animated as first frames, one clip per shot
  *   pnpm bakeoff multi <model...>            one multi-shot clip with all keyframes as references
+ *   pnpm bakeoff story "<idea>" [style] --tag n  the whole pipeline on a new idea, as the app runs it
  *   pnpm bakeoff report                      rebuild bakeoff/out/index.html
  *
  * Options: --seconds 10  --res draft|<token>  --lang Japanese  --format 9:16  --tag name  --max-gems 3000 (stop before a stage if the balance
@@ -148,6 +149,44 @@ async function main() {
     return console.log(`wrote ${SCRIPT}`);
   }
 
+  if (stage === "story") {
+    // story "<idea>" [style] --tag <name>: the whole pipeline on a new idea, as the app runs it.
+    // Used to check that a prompt change holds up on scenes other than the one it was tuned on.
+    const { writeScript } = await import("../lib/director");
+    const storyStyle = rest[1] ?? "shonen";
+    const tag = tagFlag || "story";
+    const story = await writeScript(rest[0], storyStyle);
+    fs.writeFileSync(path.join(OUT, `${tag}-script.json`), JSON.stringify({ idea: rest[0], style: storyStyle, script: story }, null, 2));
+    const pageM = PAGE_MODELS["gpt-image-2.6"];
+    const page = await run(`${tag}-page`, "story", "gpt-image-2.6", pageM.architecture, { ...pageM.params, prompt: pagePrompt(story, storyStyle) });
+    if (!page?.url) return;
+    const kfM = PAGE_MODELS["nano-banana-3"];
+    const frames = await Promise.all(
+      story.panels.map((_, i) =>
+        run(`${tag}-kf-${i + 1}`, "story", "nano-banana-3", kfM.architecture, {
+          ...kfM.params,
+          aspect_ratio: "16:9",
+          prompt: keyframePrompt(story, storyStyle, i),
+          image: page.url,
+        }),
+      ),
+    );
+    const urls = frames.map((f) => f?.url);
+    if (urls.some((u) => !u)) return;
+    const v = VIDEO_MODELS[flag("model", "cherry-2-pro")!];
+    const length = String(v.durations.reduce((best, d) => (Math.abs(d - story.panels.length * 3) < Math.abs(best - story.panels.length * 3) ? d : best)));
+    const resolution = res ?? v.params.resolution;
+    await run(`${tag}-film`, "story", String(v.params.model_id), v.architecture, {
+      ...v.params,
+      resolution,
+      duration: length,
+      image: urls[0],
+      additional_images: urls.slice(1),
+      prompt: await writeFilmPrompt(story, storyStyle, page.url, urls as string[], Number(length), langFlag),
+    });
+    return report();
+  }
+
   const before = await balance();
   console.log(`balance: ${before} gems`);
   if (stage === "balance") return;
@@ -170,7 +209,7 @@ async function main() {
     const m = rest[1] ?? "nano-banana-3";
     await Promise.all(
       script.panels.map((_, i) =>
-        run(`kf-${m}-${i + 1}`, "keyframes", m, PAGE_MODELS[m].architecture, {
+        run(`kf-${m}${tagFlag ? `-${tagFlag}` : ""}-${i + 1}`, "keyframes", m, PAGE_MODELS[m].architecture, {
           ...PAGE_MODELS[m].params,
           aspect_ratio: "16:9",
           prompt: keyframePrompt(script, style, i),
@@ -243,7 +282,7 @@ async function main() {
           duration: length,
           image: frames[0],
           additional_images: frames.slice(1),
-          prompt: await writeFilmPrompt(script, style, page?.url ?? "", Number(length), language),
+          prompt: await writeFilmPrompt(script, style, page?.url ?? "", frames as string[], Number(length), language),
         });
       }),
     );

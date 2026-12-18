@@ -10,7 +10,7 @@ export const maxDuration = 120;
 
 /**
  * Starts the anime film. The director reads the lettered page, which stays the source of
- * truth after edits, and writes the shot list. One multi-shot generation then renders
+ * truth after edits, and the keyframes, and plans every shot. One multi-shot generation then renders
  * every shot in a single clip, with the keyframes as its reference images, so characters,
  * colour and sound stay consistent and nothing has to be stitched.
  */
@@ -25,7 +25,7 @@ export const POST = handler(
   async ({ script, style, pageUrl, keyframes, options }) => {
     const model = VIDEO_MODELS[options.model];
     const seconds = filmSeconds(script.panels.length, model);
-    const prompt = await writeFilmPrompt(script, style, pageUrl, seconds, languageName(options.language));
+    const prompt = await writeFilmPrompt(script, style, pageUrl, keyframes, seconds, languageName(options.language));
     const job = await submit("video", model.architecture, {
       ...model.params,
       aspect_ratio: options.format,

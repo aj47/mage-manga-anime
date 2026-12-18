@@ -1,4 +1,5 @@
-import { filmOpening, filmPrompt } from "./prompts";
+import { z } from "zod";
+import { filmOpening, filmPrompt, renderShots } from "./prompts";
 import { getStyle } from "./styles";
 import { ScriptSchema, type Script } from "./types";
 
@@ -107,45 +108,85 @@ export async function describeCharacter(image: string) {
   );
 }
 
-const FILM_SYSTEM = `You are an anime director. You are given a finished manga page and its script. A video model will animate it as one clip with sound. It receives one clean keyframe per panel as reference images, numbered in reading order, plus the prompt you write.
+const PLAN_SYSTEM = `You are an anime director planning how a finished manga page is animated. You are shown the lettered page, then one keyframe per panel in reading order. A video model will animate one clip with sound from those keyframes, which it gets as numbered reference images, and from your shot plan.
 
-The lettered page is the source of truth for the story and the dialogue, even where it differs from the script.
+The lettered page is the source of truth for the story and the dialogue, even where it differs from the script. The keyframes are what the video model actually sees, so plan from what is drawn in them.
 
-Write, in this order:
-1. The opening paragraph you are given, unchanged.
-2. One numbered shot per panel, each starting "Shot N (start to end seconds) opens on reference image N." The time ranges add up exactly to the clip length; give the important beats more time.
-3. One closing line of sound design (ambience, effects, music) that ends with "No other spoken lines."
+Return only a JSON object, no markdown fence:
+{
+  "shots": [            // exactly one per keyframe, in the same order
+    {
+      "seconds": number,   // relative length; give dialogue and the big beat more time
+      "camera": string,    // one camera move with its direction and speed, at most 14 words
+      "action": string,    // what the subject does, at most 45 words
+      "moving": string,    // everything else in the frame that moves, at most 45 words
+      "line": { "speaker": string, "tone": string, "text": string } | null
+    }
+  ],
+  "sound": string        // ambience, effects and music across the clip, one sentence
+}
 
-How to write a shot:
-- Describe what moves and changes. Do not describe what the keyframe already shows.
-- One clear action and one camera move per shot.
-- Write the body mechanics: anticipation, the action, the contact or peak, the follow-through, then a held pose.
-- Use animation language where it fits: a burst of fluid full animation then a held frame, an arm that smears across a swing, a single high-contrast impact frame, hair and cloth that settle late.
-- Keep the staging physically possible. Say what surface each character is on, which way they travel, and where they end up. Nobody leaves a roof, ledge, floor or road unless the shot is a jump or a fall, and then say where they take off and land. In a wide shot where a small figure runs, name the path they stay on and have them stop or leave frame before it ends.
+"action": the keyframe is the peak of the shot, not its first frame. Write the body mechanics in order: the anticipation before the pose, the move into it, the contact or peak, the follow-through after it, the settle. One clear action per shot. Keep the staging physically possible: say what surface the character is on, which way they travel and where they end up. Nobody leaves a roof, ledge, floor or road unless the shot is a jump or a fall, and then say where they take off and land. A small figure running in a wide shot stays on a named path and stops or leaves frame before it ends.
+
+"moving": go through the keyframe and account for everything in it that would move in life or is drawn caught mid-motion. Give each a verb and a life cycle, for example: splashes burst up at each footfall and fall back; debris flies outward and drops; sparks scatter and die; smoke rolls and thins; lightning forks, flashes and is gone; rain streaks down; steam curls up; liquid pours and ripples; hair and cloth whip and settle late; flags, leaves, cables and signs sway; screens and lights flicker; people and creatures in the background shift and react. If something is drawn hanging in mid-air, say where it came from and where it lands. Name at least three things, or as many as the frame holds. A frame with nothing left to move is a mistake.
+
+"line": at most one spoken line per shot, and every line lettered on the page must appear in some shot. "tone" is a few words on how it is said. If the dialogue language is not English, translate the line into natural speech in that language, written in its own script.
+
+Always:
+- Describe change, not appearance. Do not restate what the keyframe shows.
+- Refer to characters by name plus one visible trait, since the video model only knows what it sees.
+- Use animation language where it fits: a burst of fluid full animation then a held frame, a limb that smears across a swing, one high-contrast impact frame.
 - Real time, no slow motion, unless the script asks for it.
-- Never write "subtle", "gentle", "parallax", or a camera move over a pose that does not change.
-- At most one spoken line per shot. Give it as: NAME says, in a few words of tone: "line". Include every line lettered on the page. If the dialogue language is not English, translate each line into natural spoken lines in that language and write them in its own script.
+- Never write "subtle", "gentle", "slight", "parallax", or a camera move over a pose that does not change.`;
 
-Keep it under 2200 characters. Return only the prompt.`;
+const PlanSchema = z.object({
+  shots: z
+    .array(
+      z.object({
+        seconds: z.number().positive().max(60),
+        camera: z.string().min(3).max(300),
+        action: z.string().min(10).max(700),
+        moving: z.string().min(10).max(700),
+        line: z.object({ speaker: z.string().max(60), tone: z.string().max(120), text: z.string().max(300) }).nullish(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  sound: z.string().min(3).max(500),
+});
 
-/** Looks at the finished page and writes the shot list. Falls back to a script-only prompt. */
-export async function writeFilmPrompt(script: Script, styleId: string, pageUrl: string, seconds: number, language: string) {
+/**
+ * Plans the film: the director looks at the lettered page and at every keyframe, and fills
+ * in a shot plan that code renders into the video prompt. The plan is structured so that
+ * no shot can skip its camera, its staging or the inventory of what moves, whatever the
+ * scene is. Falls back to a plan built from the script alone.
+ */
+export async function writeFilmPrompt(
+  script: Script,
+  styleId: string,
+  pageUrl: string,
+  keyframes: string[],
+  seconds: number,
+  language: string,
+) {
   const fallback = filmPrompt(script, styleId, seconds, language);
-  if (!pageUrl.startsWith("https://")) return fallback;
-  try {
-    const text = await chat(
-      FILM_SYSTEM,
-      [
-        {
-          type: "text",
-          text: `Clip length: ${seconds} seconds. Dialogue language: ${language}.\n\nOpening paragraph:\n${filmOpening(styleId, seconds, script.panels.length, language)}\n\nScript:\n${JSON.stringify(script)}`,
-        },
-        { type: "image_url", image_url: { url: pageUrl } },
-      ],
-      4000,
-    );
-    return text.length > 200 && text.length < 4000 ? text : fallback;
-  } catch {
-    return fallback;
+  if (!pageUrl.startsWith("https://") || keyframes.some((url) => !url.startsWith("https://"))) return fallback;
+  const content: Part[] = [
+    {
+      type: "text",
+      text: `Clip length: ${seconds} seconds. Dialogue language: ${language}. Art direction: ${getStyle(styleId).anime}\n\nScript:\n${JSON.stringify(script)}\n\nThe lettered page comes first, then keyframes 1 to ${keyframes.length}.`,
+    },
+    { type: "image_url", image_url: { url: pageUrl } },
+    ...keyframes.map((url): Part => ({ type: "image_url", image_url: { url } })),
+  ];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const plan = PlanSchema.parse(parseJson(await chat(PLAN_SYSTEM, content, 5000)));
+      if (plan.shots.length !== keyframes.length) continue;
+      return renderShots(filmOpening(styleId, seconds, plan.shots.length, language), plan.shots, plan.sound, seconds);
+    } catch {
+      // Retry once, then use the script-only plan.
+    }
   }
+  return fallback;
 }

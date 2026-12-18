@@ -4,7 +4,7 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 ## Open questions
 
-- **Does the motion now read as studio anime?** Stills from the keyframe pipeline look right; AJ has to judge the motion and pick between Cherry 2 Pro, Magi 2 and Cherry 2.
+- **Does the new direction hold up on other kinds of scene?** Three unlike stories are being rendered to check.
 - **Which film settings should the public demo default to?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
 - **Should share links be short?** They carry their data in the URL today. Short links need a database.
 - **Is the name Koma staying?**
@@ -159,3 +159,31 @@ Same story, now animated from five anime keyframes (Nano Banana 3, 2720x1530). O
 **Share links carry their own data.** The project is compressed into the URL fragment (`/s#d=...`), so there is no database to run, and the fragment never reaches a server. The link is long, and its media lives on Mage's CDN for 30 days. The showcase page only renders media hosted on `mage.space`.
 
 **Gallery.** Two finished examples sit on the landing page, with media stored in the repo, so quality is visible before anyone waits. Each opens the same showcase page a share link does, and "Make your own" carries its idea back to the prompt box.
+
+## 2026-12-18, generalising the film direction
+
+**Feedback:** in the best film the runner ran off the end of a ledge into the air, and the splashes drawn along the ledge stayed frozen while she ran.
+
+**Cause of the frozen splashes: they were in the keyframe.** A video model treats everything in its reference as scenery. Tested three ways on the same story, looking at the splash area frame by frame:
+
+| Keyframes | Direction | Splashes along the ledge |
+| --- | --- | --- |
+| With drawn splashes | Free-text shot list | Frozen in place for the whole shot |
+| With drawn splashes | Shot plan that says "splashes burst at each footfall and fall back" | Still frozen |
+| No transient effects | Same shot plan | None on the ledge; a splash appears at a footfall and is gone |
+
+Wording alone did not fix it; removing the effect from the reference did.
+
+**Decision: keyframes show the scene and the pose, never an instant.** The keyframe prompt now leaves out anything that only exists for a moment (splashes, spray, debris, sparks, shattering glass, dust, impact flashes, motion blur) and keeps steady weather and light. The film prompt asks for those effects instead, so the video model animates them from nothing.
+
+**Decision: the director fills in a shot plan, and code writes the prompt.** The director now sees the keyframes as well as the lettered page, and returns JSON per shot: relative length, one camera move, the action as body mechanics, an inventory of everything else that moves with a life cycle for each, and at most one spoken line. Code turns that into the prompt. This is what makes it general:
+- A shot cannot skip its staging or its inventory, whatever the scene is, because the schema rejects it.
+- Timings always add up to the clip length, since code scales and rounds them.
+- The director plans from the frames the video model will actually see.
+- With two lines on one panel, the director moved one to an earlier shot by itself, because the plan allows one line a shot and requires every line to be spoken.
+
+**Decision: the keyframe is the key pose, not the first frame.** A manga panel shows the peak of an action. Used as the opening frame, the shot has nowhere to go. The prompt now says each shot starts just before its key pose, reaches it, and carries on past it.
+
+**Staging rule.** The plan must say what surface a character is on, which way they travel and where they end up, and nobody leaves a surface unless the shot is a jump with a named landing. On the next take the runner stayed on the ledge.
+
+**Checking it generalises.** `pnpm bakeoff story` runs the whole pipeline on a new idea exactly as the app does. Three scene types unlike the tuning story are being run: a quiet two-person conversation, a crowded comedy chase with an animal, and a vehicle chase at scale.

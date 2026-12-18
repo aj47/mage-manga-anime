@@ -73,6 +73,7 @@ export function keyframePrompt(
   return `This manga page has ${script.panels.length} panels, read left to right, top to bottom. Take panel ${index + 1} (${panel.shot}: ${panel.description}) and redraw only that panel as one finished frame from a high-budget anime: ${style.anime}.
 ${frame} Draw it the way an anime studio would: clean, even line art, flat cel shading with simple two-tone shadows, a detailed painted background and cinematic lighting. No hatching, no screentone, no speed lines, no ink texture.
 No text of any kind: no speech bubbles, no sound effects, no captions, no panel border.
+This frame will be animated, so draw the scene and the characters in their pose, and leave out anything that only exists for an instant: no water splashes or spray, no flying debris, sparks or shattering glass, no dust or smoke puffs, no impact flashes, no motion blur. The animators add those. Steady weather and light stay: falling rain, clouds, glow, lit signs.
 Character colours:
 ${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}${
     designed.length
@@ -84,25 +85,53 @@ ${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}${
 /** What separates animation from a still that slides around. Opens every video prompt. */
 export function filmOpening(styleId: string, seconds: number, shots: number, language: string) {
   return `A ${seconds}-second anime sequence of ${shots} shots joined by hard cuts: ${getStyle(styleId).anime}.
-Hand-drawn 2D cel animation, cel-shaded characters over painted backgrounds. Real character animation: bodies change pose, faces act, hair and clothes follow through, and effects such as rain, lightning, smoke and debris are animated. Never a still drawing with sliding or scaling layers.
-The reference images are the keyframes of the shots, in order. Keep every character's design, colours and outfit exactly as in the keyframes. All dialogue is spoken in ${language}. No on-screen text, no subtitles, no panel borders.`;
+Hand-drawn 2D cel animation, cel-shaded characters over painted backgrounds. Real character animation: bodies change pose, faces act, hair and clothes follow through.
+Each reference image is the key pose of its shot, in order. A shot starts just before its key pose, reaches it, and carries on past it. Anything a reference image shows frozen mid-motion, such as splashes, spray, debris, sparks, smoke, lightning, flying hair or cloth, is in motion in the film: it appears, travels and dissipates. Only solid scenery holds still. Never a still drawing with sliding or scaling layers.
+Keep every character's design, colours and outfit exactly as in the reference images. All dialogue is spoken in ${language}. No on-screen text, no subtitles, no panel borders.`;
+}
+
+/** Ends a phrase with a full stop, so the parts of a shot never run together. */
+const stop = (text: string) => text.trim().replace(/[.!?]*$/, ".");
+
+/** One shot of the plan the director fills in. Code, not the model, turns it into prompt text. */
+export interface Shot {
+  seconds: number;
+  camera: string;
+  action: string;
+  moving: string;
+  line?: { speaker: string; tone: string; text: string } | null;
 }
 
 /**
- * Video prompt built from the script alone. The director normally writes a better one
- * after looking at the finished page; this is the fallback when that call fails.
+ * Builds the video prompt from a shot plan. Doing this in code keeps the things a model
+ * gets wrong out of its hands: the time ranges always add up to the clip length, every
+ * shot names its reference image, and the format never drifts.
+ */
+export function renderShots(opening: string, shots: Shot[], sound: string, seconds: number) {
+  const total = shots.reduce((sum, shot) => sum + Math.max(shot.seconds, 0.5), 0);
+  let clock = 0;
+  const lines = shots.map((shot, index) => {
+    const from = clock;
+    // Scale the director's timings to the clip, on half-second beats; the last shot takes the rest.
+    clock = index === shots.length - 1 ? seconds : Math.round(((clock + (Math.max(shot.seconds, 0.5) / total) * seconds) * 2)) / 2;
+    const speech = shot.line?.text ? ` ${shot.line.speaker} says, ${shot.line.tone}: "${shot.line.text}"` : "";
+    return `Shot ${index + 1} (${from}s to ${clock}s). Key pose: reference image ${index + 1}. Camera: ${stop(shot.camera)} Action: ${stop(shot.action)} In motion throughout: ${stop(shot.moving)}${speech}`;
+  });
+  return `${opening}\n\n${lines.join("\n\n")}\n\nSound: ${sound.replace(/\s*No other spoken lines\.?\s*$/i, "")} No other spoken lines.`;
+}
+
+/**
+ * The plan built from the script alone, with no look at the art. The director normally
+ * writes a better one from the page and keyframes; this is the fallback when that fails.
  */
 export function filmPrompt(script: Script, styleId: string, seconds: number, language: string) {
-  const each = seconds / script.panels.length;
-  const shots = script.panels
-    .map((p, i) => {
-      const speech = p.dialogue.map((d) => ` ${d.speaker} says in ${language}: "${d.line}"`).join("");
-      return `Shot ${i + 1} (${(i * each).toFixed(1)}s to ${((i + 1) * each).toFixed(1)}s) opens on reference image ${i + 1}. ${p.shot}: ${p.motion}${speech}`;
-    })
-    .join("\n");
-  return `${filmOpening(styleId, seconds, script.panels.length, language)}
-
-${shots}
-
-Sound: voiced dialogue, fitting sound effects and a short score that builds to the final shot. No other spoken lines.`;
+  const shots: Shot[] = script.panels.map((p) => ({
+    seconds: p.dialogue.length ? 4 : 3,
+    camera: `${p.shot}.`,
+    action: p.motion,
+    moving: "hair, clothes, weather and every effect in frame.",
+    line: p.dialogue[0] ? { speaker: p.dialogue[0].speaker, tone: `in ${language}`, text: p.dialogue[0].line } : null,
+  }));
+  const sound = "Voiced dialogue, fitting sound effects and a short score that builds to the final shot.";
+  return renderShots(filmOpening(styleId, seconds, script.panels.length, language), shots, sound, seconds);
 }
