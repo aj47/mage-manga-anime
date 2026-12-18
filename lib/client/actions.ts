@@ -8,7 +8,7 @@ import type { StyleInput } from "../styles";
 import type { Character, Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
 import { analyzeFilm } from "./frames";
-import { addProject, currentVersion, getProject, getProjects, openProject, patchProject, patchVersion } from "./store";
+import { addProject, currentVersion, getProject, getProjects, openProject, patchProject, patchVersion, removeProject } from "./store";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const message = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -515,6 +515,61 @@ export async function drawPage(projectId: string, note: string, instruction?: st
     error: undefined,
   }));
   await runPage(projectId, version);
+}
+
+/**
+ * Gives the editor a note on the storyboard: the whole page is rewritten to follow it, with
+ * the cast kept as it is. Free, since nothing is drawn. The storyboard from before is kept,
+ * so the rewrite can be undone.
+ */
+export async function reviseStoryboard(projectId: string, note: string) {
+  const project = getProject(projectId);
+  const key = "revise:" + projectId;
+  if (!project?.script || locked(projectId) || tracking.has(key)) return;
+  tracking.add(key);
+  patchProject(projectId, (p) => ({ ...p, error: undefined }));
+  const before = project.script;
+  try {
+    const { script } = await post<{ kind: "story"; script: Script }>("/api/revise", {
+      script: before,
+      instruction: note,
+      previous: project.recap,
+      rewrite: true,
+    });
+    patchProject(projectId, (p) => ({ ...p, script, undo: before }));
+  } catch (error) {
+    patchProject(projectId, (p) => ({ ...p, error: message(error) }));
+  } finally {
+    tracking.delete(key);
+  }
+}
+
+/**
+ * Removes a page for good: its storyboard, drawings and films in this browser. In a story,
+ * the pages after it move up one, and a planned story drops that page from its plan, so
+ * nothing writes it again.
+ */
+export function removePage(projectId: string) {
+  const project = getProject(projectId);
+  if (!project) return;
+  const at = project.series?.page;
+  const others = seriesPages(getProjects(), project.series?.id).filter((p) => p.id !== projectId);
+  removeProject(projectId);
+  if (!at) return;
+  for (const other of others)
+    patchProject(other.id, (p) => ({
+      ...p,
+      series: p.series && p.series.page > at ? { ...p.series, page: p.series.page - 1 } : p.series,
+      story: p.story && at <= p.story.beats.length ? { ...p.story, beats: p.story.beats.filter((_, i) => i !== at - 1) } : p.story,
+    }));
+  // Land on the page before it, or the one that took its place.
+  const neighbour = [...others].reverse().find((p) => p.series!.page < at) ?? others[0];
+  openProject(neighbour?.id ?? null);
+}
+
+/** Takes back the editor's last rewrite of the storyboard. */
+export function undoRewrite(projectId: string) {
+  patchProject(projectId, (p) => (p.undo ? { ...p, script: p.undo, undo: undefined } : p));
 }
 
 /**

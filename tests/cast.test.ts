@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fixture from "../bakeoff/script.json";
 import { appearance, drawn, fill, tidy } from "../lib/cast";
-import { drawKey, keepsFace, revisePage, startProject, suggestNext, wantsSheet } from "../lib/client/actions";
+import { drawKey, keepsFace, removePage, reviseStoryboard, revisePage, startProject, suggestNext, undoRewrite, wantsSheet } from "../lib/client/actions";
 import { addProject, getProject, getProjects, patchProject } from "../lib/client/store";
 import { keyframePrompt, pagePrompt, sheetPrompt } from "../lib/prompts";
 import { IDEA_MAX, seriesPages, sharedSheets } from "../lib/series";
@@ -334,4 +334,32 @@ test("a note about the story rewrites the storyboard and draws a new page; a not
   assert.deepEqual(pages[1].edit, { imageUrl: story.url, instruction: "make her jacket red" });
   assert.equal(project.versions.at(-1)!.routed, "drawing");
   assert.equal(project.versions.length, 3);
+});
+
+test("a note on the storyboard rewrites it for free and can be undone; a page can be removed from a story", async (t) => {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem: () => {} } });
+  Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+  const sent: { rewrite: boolean; instruction: string; previous?: string }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    // Only the director is called: a storyboard rewrite draws nothing.
+    assert.equal(url, "/api/revise");
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ kind: "story", script: { ...script, title: "Rewritten" } });
+  });
+  const story = { idea: "x", beats: ["one", "two", "three"], draw: false };
+  const page = (n: number): Project => ({ id: "s" + n, idea: "x", style: "shonen", script: { ...script, title: "Page " + n }, review: true, series: { id: "st", page: n }, story, recap: n > 1 ? "so far" : undefined, versions: [], films: {}, createdAt: n });
+  [1, 2, 3].forEach((n) => addProject(page(n)));
+
+  await reviseStoryboard("s2", "no kangaroo, keep the suspense");
+  assert.deepEqual(sent, [{ script: page(2).script, instruction: "no kangaroo, keep the suspense", previous: "so far", rewrite: true }]);
+  assert.equal(getProject("s2")!.script!.title, "Rewritten");
+  undoRewrite("s2");
+  assert.equal(getProject("s2")!.script!.title, "Page 2");
+  assert.equal(getProject("s2")!.undo, undefined);
+
+  // Page 2 goes: page 3 becomes page 2, the plan loses that page, and page 1 is opened.
+  removePage("s2");
+  assert.equal(getProject("s2"), undefined);
+  assert.deepEqual(seriesPages(getProjects(), "st").map((p) => [p.id, p.series!.page]), [["s1", 1], ["s3", 2]]);
+  assert.deepEqual(getProject("s3")!.story!.beats, ["one", "three"]);
 });

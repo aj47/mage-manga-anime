@@ -112,6 +112,8 @@ function parseJson(text: string) {
 }
 
 /**
+ * With `rewrite`, the page is still a storyboard and the note always rewrites it.
+ * Otherwise:
  * Reads the author's note on a finished page and decides what it asks for. A note about how
  * something looks is left to the image model, which repaints the page. A note about what
  * happens cannot be painted over: the storyboard is rewritten, and the page is drawn again
@@ -121,14 +123,23 @@ export async function reviseScript(
   script: Script,
   note: string,
   previous?: string,
+  rewrite = false,
 ): Promise<{ kind: "drawing" } | { kind: "story"; script: Script }> {
-  if (process.env.MAGE_MOCK === "1") return { kind: "drawing" };
-  const user = `${previous ? `The story before this page:\n${previous}\n\n` : ""}The page's script:\n${JSON.stringify(script)}\n\nThe author's note: ${note}`;
+  if (process.env.MAGE_MOCK === "1")
+    return rewrite ? { kind: "story", script: { ...script, logline: `${script.logline} (${note.slice(0, 80)})`.slice(0, 400) } } : { kind: "drawing" };
+  // A storyboard has no drawing to repaint yet, so there every note is answered with a rewrite.
+  const undrawn = rewrite
+    ? '\n\nThis page is still a storyboard and nothing has been drawn, so there is nothing to repaint. Whatever the note is about, answer with {"kind": "story", "script": ...}. A note about how something looks changes the panel descriptions that show it.'
+    : "";
+  const user = `${previous ? `The story before this page:\n${previous}\n\n` : ""}The page's script:\n${JSON.stringify(script)}\n\nThe author's note: ${note}${undrawn}`;
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const reply = parseJson(await chat(REVISE_SYSTEM, user, 4500)) as { kind?: unknown; script?: unknown };
-      if (reply.kind === "drawing") return { kind: "drawing" };
+      if (reply.kind === "drawing") {
+        if (rewrite) throw new Error("The storyboard was not rewritten.");
+        return { kind: "drawing" };
+      }
       const revised = ScriptSchema.parse(castFrom(reply.script));
       // The cast is kept exactly as it was, so design sheets and voices still belong to it.
       // Someone the rewrite brings in joins after them.

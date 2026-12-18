@@ -14,6 +14,8 @@ export const POST = handler(
     script: ScriptSchema,
     instruction: z.string().trim().min(2).max(600),
     previous: z.string().max(6000).optional(),
+    /** The page is still a storyboard: rewrite it whatever the note is about. */
+    rewrite: z.boolean().default(false),
   }),
-  async ({ script, instruction, previous }) => reviseScript(script, instruction, previous),
+  async ({ script, instruction, previous, rewrite }) => reviseScript(script, instruction, previous, rewrite),
 );

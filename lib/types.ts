@@ -181,6 +181,8 @@ export interface Project {
    */
   customStyle?: { page: string; anime: string; image: string };
   script?: Script;
+  /** The storyboard as it was before the editor's last rewrite, so a rewrite can be taken back. */
+  undo?: Script;
   /** True while the user is reviewing the storyboard before the first page is drawn. */
   review?: boolean;
   /** Characters the user added on the first screen: their look and the design sheet in progress. */

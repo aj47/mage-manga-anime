@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUp, Check, Download, Link2, RotateCw, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Download, Link2, RotateCw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   animate,
@@ -9,8 +9,11 @@ import {
   drawPage,
   recast,
   remixExample,
+  removePage,
   resume,
+  reviseStoryboard,
   revisePage,
+  undoRewrite,
   writeScript,
   reusableFrames,
   runPage,
@@ -74,6 +77,7 @@ export function Workspace({ project }: { project: Project }) {
   const pages = seriesPages(projects, project.series?.id);
   const [editing, setEditing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
+  const [note, setNote] = useState("");
   // The cast and storyboard are what the page was drawn from, so they are shown, not tucked away.
   const [boardOpen, setBoardOpen] = useState(true);
   // A saved example: explore the page, film, shot plan and check, but generate nothing.
@@ -106,6 +110,9 @@ export function Workspace({ project }: { project: Project }) {
   const firstDrawFailed = Boolean(project.error) && !version;
   const reviewing = Boolean(project.review && script && !version);
   const designing = (project.sheets ?? []).some((sheet) => sheet?.status === "pending");
+  // Something is on its way that a removal would orphan.
+  const working =
+    designing || rewriting || drawing || !script || Object.values(project.films).some((f) => f.status === "pending" || !!f.repaint);
   // The storyboard or cast has been edited since this page was drawn.
   const stale = Boolean(page?.drawnFrom && script && page.drawnFrom !== drawKey(project));
 
@@ -252,9 +259,50 @@ export function Workspace({ project }: { project: Project }) {
           )}
 
           {reviewing ? (
-            <p className="mt-4 text-sm text-fog">
-              This is the storyboard. Change the cast and any panel on the right, then draw the page.
-            </p>
+            <>
+              <form
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const text = note.trim();
+                  if (text.length < 2 || rewriting) return;
+                  setRewriting(true);
+                  await reviseStoryboard(project.id, text);
+                  setRewriting(false);
+                  setNote("");
+                }}
+                className="mt-4 flex items-center gap-2 rounded-full border border-ash bg-coal py-1.5 pl-2 pr-1.5 transition focus-within:border-fog"
+              >
+                <input
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  disabled={rewriting || designing}
+                  maxLength={600}
+                  placeholder={rewriting ? "Rewriting the storyboard…" : "A note for the editor on this whole page"}
+                  aria-label="A note for the editor on this storyboard"
+                  className="min-w-0 flex-1 bg-transparent py-1.5 pl-3 outline-none placeholder:text-fog/60 disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={rewriting || designing || note.trim().length < 2}
+                  aria-label="Rewrite the storyboard"
+                  title="The editor rewrites every panel of this page to follow your note. The cast stays as it is. Free."
+                  className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
+                >
+                  {rewriting ? <span className="size-2 animate-pulse rounded-full bg-seal" /> : <ArrowUp className="size-4" />}
+                </button>
+              </form>
+              <p className="mt-1.5 text-xs text-fog">
+                Rewrites the whole storyboard, such as “more suspense, no reveal yet” or “open on Chloe alone”. Free.
+                {project.undo && !rewriting && (
+                  <button type="button" className="ml-2 underline hover:text-paper" onClick={() => undoRewrite(project.id)}>
+                    Undo the last rewrite
+                  </button>
+                )}
+              </p>
+              <p className="mt-3 text-sm text-fog">
+                Or change the cast and any single panel on the right, then draw the page.
+              </p>
+            </>
           ) : locked ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {page?.url && (
@@ -411,6 +459,21 @@ export function Workspace({ project }: { project: Project }) {
                 </li>
               ))}
             </ol>
+          )}
+          {!locked && (
+            <button
+              type="button"
+              disabled={working}
+              title={working ? "Wait for what is being made to finish" : "Removes this page, its drawings and its films from this browser"}
+              onClick={() => {
+                const what = project.series ? `page ${project.series.page} of this story` : "this scene";
+                if (confirm(`Remove ${what} and everything made from it? This cannot be undone.`)) removePage(project.id);
+              }}
+              className="mt-5 flex items-center gap-1.5 text-xs text-fog transition enabled:hover:text-paper disabled:opacity-40"
+            >
+              <Trash2 className="size-3.5" />
+              {project.series ? "Remove this page" : "Remove this scene"}
+            </button>
           )}
         </div>
       </section>
