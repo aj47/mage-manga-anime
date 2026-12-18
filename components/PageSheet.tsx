@@ -19,6 +19,7 @@ interface Props {
   onRetry: () => void;
   /** The panel picked as the target of the next edit, and the callback that picks one. */
   target?: number;
+  playback?: { active: number; seek: (i: number) => void; count?: number };
   onTarget?: (target: { index: number; box: PanelBox } | null) => void;
 }
 
@@ -26,12 +27,25 @@ interface Props {
  * The manga page. Until the drawing arrives it shows the storyboard: the script's panels
  * laid out as rough boxes with their captions, the way an editor's draft looks.
  */
-export function PageSheet({ script, version, previousUrl, since, review, error, onRetry, target, onTarget }: Props) {
+export function PageSheet({
+  script,
+  version,
+  previousUrl,
+  since,
+  review,
+  error,
+  onRetry,
+  target,
+  onTarget,
+  playback,
+}: Props) {
   const ready = version?.status === "ready" && version.url;
   // The drawing is revealed only once it has fully downloaded, never half-painted.
   const [loadedUrl, setLoadedUrl] = useState<string>();
   const shown = ready && loadedUrl === version.url;
-  const working = !shown && !error && !review;
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const expired = !!ready && failedUrl === version.url;
+  const working = !version?.interrupted && !expired && !shown && !error && !review;
   const [zoomed, setZoomed] = useState(false);
 
   // Panels are found from the page's own pixels once it is on screen, so each can be clicked.
@@ -57,30 +71,32 @@ export function PageSheet({ script, version, previousUrl, since, review, error, 
           key={version.url}
           src={version.url}
           alt={script ? `Manga page: ${script.title}` : "Manga page"}
+          onError={() => setFailedUrl(version.url)}
           onLoad={() => setLoadedUrl(version.url)}
           className={`absolute inset-0 z-10 size-full object-contain transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}
         />
       )}
       {shown &&
         onTarget &&
+        (!playback || playback.count === boxes.length) &&
         boxes.map((box, index) => (
           <button
             key={index}
             type="button"
-            aria-label={`Change panel ${index + 1}`}
-            aria-pressed={target === index}
-            onClick={() => onTarget(target === index ? null : { index, box })}
+            aria-label={`${playback ? "Play" : "Change"} panel ${index + 1}`}
+            aria-pressed={(playback?.active ?? target) === index}
+            onClick={() => (playback ? playback.seek(index) : onTarget(target === index ? null : { index, box }))}
             style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }}
             className={`group absolute z-20 outline-offset-[-3px] transition ${
-              target === index ? "outline-[3px] outline-seal" : "outline-seal/70 hover:outline-[3px]"
+              (playback?.active ?? target) === index ? "outline-[3px] outline-seal" : "outline-seal/70 hover:outline-[3px]"
             }`}
           >
             <span
               className={`absolute left-1.5 top-1.5 rounded-full bg-seal px-2 py-0.5 text-xs font-medium text-white transition ${
-                target === index ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                (playback?.active ?? target) === index ? "opacity-100" : "opacity-0 group-hover:opacity-100"
               }`}
             >
-              {target === index ? `Panel ${index + 1} selected` : `Change panel ${index + 1}`}
+              {playback ? index + 1 : target === index ? `Panel ${index + 1} selected` : `Change panel ${index + 1}`}
             </span>
           </button>
         ))}
@@ -112,6 +128,11 @@ export function PageSheet({ script, version, previousUrl, since, review, error, 
         <Storyboard script={script} live={working} />
       )}
 
+      {expired && (
+        <p className="absolute inset-0 z-20 grid place-items-center bg-paper p-6 text-center text-ink">
+          Page unavailable. This result may have expired.
+        </p>
+      )}
       {working && (
         <figcaption className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between bg-ink px-4 py-2.5 text-sm text-paper">
           <span className="flex items-center gap-2.5">

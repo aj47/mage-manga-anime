@@ -1,3 +1,4 @@
+import { GEMS } from "@/lib/film";
 import { z } from "zod";
 import { describeCharacter } from "@/lib/director";
 import { handler } from "@/lib/http";
@@ -14,6 +15,7 @@ export const maxDuration = 60;
  */
 export const POST = handler(
   z.object({
+    operation: z.string().uuid(),
     name: z.string().trim().min(1).max(40),
     look: z.string().max(800),
     image: z
@@ -22,15 +24,21 @@ export const POST = handler(
       .regex(/^data:image\/(jpeg|png|webp);base64,/)
       .optional(),
   }),
-  async ({ name, look, image }) => {
+  async ({ operation, name, look, image }) => {
     const written = image ? (await describeCharacter(image)).slice(0, 800) : look;
     const model = keyframeModel();
-    const job = await submit("image", model.architecture, {
-      ...model.params,
-      aspect_ratio: "16:9",
-      prompt: sheetPrompt(name, written, Boolean(image)),
-      ...(image ? { image } : {}),
-    });
+    const job = await submit(
+      "image",
+      model.architecture,
+      {
+        ...model.params,
+        aspect_ratio: "16:9",
+        prompt: sheetPrompt(name, written, Boolean(image)),
+        ...(image ? { image } : {}),
+      },
+      operation,
+      GEMS.sheet,
+    );
     return { requestId: job.id, look: written };
   },
 );

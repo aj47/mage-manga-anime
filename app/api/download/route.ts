@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   if (target.protocol !== "https:" || !/(^|\.)mage\.space$/.test(target.hostname)) {
     return fail(400, "invalid_request", "Only Mage results can be downloaded.");
   }
-  const upstream = await fetch(target, { cache: "no-store" });
+  const upstream = await fetch(target, { cache: "no-store", redirect: "error" });
   if (!upstream.ok || !upstream.body) return fail(502, "upstream_error", "The file is no longer available.");
   const headers = new Headers({
     "Content-Type": upstream.headers.get("Content-Type") ?? "application/octet-stream",

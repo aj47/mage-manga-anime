@@ -1,5 +1,8 @@
 "use client";
 
+import { z } from "zod";
+import { panelStarts } from "../film";
+import type { PanelBox } from "./panels";
 import { GALLERY, galleryMedia } from "../gallery";
 import type { Project } from "../types";
 import { currentVersion } from "./store";
@@ -13,6 +16,12 @@ export interface Shared {
   pageUrl: string;
   filmUrl?: string;
   posterUrl?: string;
+  boxes?: PanelBox[];
+  starts?: number[];
+  focus?: number;
+  vertical?: boolean;
+  approximate?: boolean;
+  expires?: number;
 }
 
 /**
@@ -24,14 +33,22 @@ export interface Shared {
 export async function shareLink(project: Project) {
   const version = currentVersion(project);
   if (!project.script || !version?.url) return null;
-  const film = project.films[version.id];
+  if (version.requestId.startsWith("mock_")) return location.origin + "/s#g=storm";
+  const draft = project.films[version.id];
+  const film = draft?.takes[draft.chosen]?.url ? draft : draft?.history?.[0];
+  const take = film?.takes[film.chosen];
+  const script = version.snapshot ?? project.script;
   const shared: Shared = {
-    title: project.script.title,
-    logline: project.script.logline,
+    title: script.title,
+    logline: script.logline,
     idea: project.idea,
     style: project.style,
     pageUrl: version.url,
-    filmUrl: film?.status === "ready" ? film.takes[film.chosen]?.url : undefined,
+    filmUrl: take?.url,
+    expires: version.createdAt + 30 * 86400000,
+    starts: film && take?.url ? (take.starts ?? panelStarts(film.plan, film.seconds, film.keyframes.length)) : undefined,
+    vertical: film?.options.format === "9:16",
+    approximate: !take?.starts || take.approximate,
     posterUrl: film?.keyframes[0]?.url,
   };
   return `${location.origin}/s#d=${await pack(JSON.stringify(shared))}`;
@@ -45,10 +62,36 @@ export async function readShare(hash: string): Promise<Shared | null> {
   const data = params.get("d");
   if (!data) return null;
   try {
-    const shared = JSON.parse(await unpack(data)) as Shared;
-    // Only Mage-hosted media is shown, so a crafted link cannot embed anything else.
-    const safe = (url?: string) => !url || /^https:\/\/[\w.-]*mage\.space\//.test(url);
-    return safe(shared.pageUrl) && safe(shared.filmUrl) && safe(shared.posterUrl) ? shared : null;
+    if (data.length > 16000) return null;
+    const url = z
+      .string()
+      .max(1600)
+      .url()
+      .refine((value) => {
+        const u = new URL(value);
+        return u.protocol === "https:" && /(^|\.)mage\.space$/i.test(u.hostname);
+      });
+    const result = z
+      .object({
+        title: z.string().max(100),
+        logline: z.string().max(500),
+        idea: z.string().max(600),
+        style: z.enum(["colour", "shonen", "seinen", "shojo"]),
+        pageUrl: url,
+        filmUrl: url.optional(),
+        posterUrl: url.optional(),
+        expires: z.number().optional(),
+        vertical: z.boolean().optional(),
+        approximate: z.boolean().optional(),
+        starts: z
+          .array(z.number().min(0).max(30))
+          .min(1)
+          .max(8)
+          .refine((v) => v[0] === 0 && v.every((t, i) => !i || t > v[i - 1]))
+          .optional(),
+      })
+      .parse(JSON.parse(await unpack(data)));
+    return result.expires && result.expires < Date.now() ? null : result;
   } catch {
     return null;
   }
@@ -61,7 +104,10 @@ async function pump(text: Uint8Array, transform: CompressionStream | Decompressi
 
 async function pack(text: string) {
   const bytes = await pump(new TextEncoder().encode(text), new CompressionStream("deflate-raw"));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 async function unpack(data: string) {

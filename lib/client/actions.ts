@@ -1,9 +1,9 @@
 "use client";
 
-import { shotTimes, type FilmOptions, type Plan } from "../film";
-import type { Film, Project, Script, Sheet, Take } from "../types";
+import { filmSeconds, panelStarts, type FilmOptions, type Plan } from "../film";
+import type { Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
-import { filmStrips } from "./frames";
+import { analyzeFilm } from "./frames";
 import { addProject, currentVersion, getProject, patchProject, patchVersion } from "./store";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
@@ -27,17 +27,43 @@ export async function startProject(idea: string, style: string, review = false, 
   const id = uid();
   // Held while the cast is prepared, so `resume` does not start the script without it.
   tracking.add(`start:${id}`);
-  addProject({ id, idea, style, review, versions: [], films: {}, createdAt: Date.now() });
+  const castRequests = cast.map((member, index) => ({
+    name: member.name.trim() || `Character ${index + 1}`,
+    operation: crypto.randomUUID(),
+  }));
+  addProject({
+    id,
+    idea,
+    style,
+    review,
+    castRequests,
+    preparingCast: !!cast.length,
+    versions: [],
+    films: {},
+    createdAt: Date.now(),
+  });
   if (cast.length) {
     try {
-      const given = await Promise.all(
+      const results = await Promise.allSettled(
         cast.map(async (member, index) => {
-          const name = member.name.trim() || `Character ${index + 1}`;
-          const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", { name, look: "", image: member.image });
+          const { name, operation } = castRequests[index];
+          const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", {
+            operation,
+            name,
+            look: "",
+            image: member.image,
+          });
+          patchProject(id, (p) => ({
+            ...p,
+            castRequests: p.castRequests?.map((c, i) => (i === index ? { ...c, requestId, look } : c)),
+          }));
           return { name, look, requestId };
         }),
       );
-      patchProject(id, (p) => ({ ...p, given }));
+      const given = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      const failure = results.find((r) => r.status === "rejected");
+      patchProject(id, (p) => ({ ...p, given, preparingCast: false, review: p.review || !!failure }));
+      if (failure) throw failure.reason;
     } catch (error) {
       tracking.delete(`start:${id}`);
       return patchProject(id, (p) => ({ ...p, error: message(error) }));
@@ -87,9 +113,13 @@ function setSheet(projectId: string, index: number, sheet: Sheet | null) {
 export async function designCharacter(projectId: string, index: number, image?: string) {
   const character = getProject(projectId)?.script?.characters[index];
   if (!character) return;
+  const guard = "design:" + projectId + ":" + index;
+  if (tracking.has(guard)) return;
+  tracking.add(guard);
   setSheet(projectId, index, { requestId: "", status: "pending" });
   try {
     const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", {
+      operation: crypto.randomUUID(),
       name: character.name.trim() || "Character",
       look: character.look,
       image,
@@ -101,14 +131,25 @@ export async function designCharacter(projectId: string, index: number, image?: 
     await trackSheet(projectId, index, requestId);
   } catch (error) {
     setSheet(projectId, index, { requestId: "", status: "failed", error: message(error) });
+  } finally {
+    tracking.delete(guard);
   }
 }
 
-async function trackSheet(projectId: string, index: number, requestId: string) {
+async function poll(id: string, requestId: string, kind: "image" | "video") {
+  const job = await waitForJob(requestId, kind);
+  if (job.status === "completed" && !requestId.startsWith("mock_")) {
+    patchProject(id, (p) => ({ ...p, receipts: { ...p.receipts, [requestId]: job.gems ?? null } }));
+  }
+  return job;
+}
+
+export async function trackSheet(projectId: string, index: number, requestId: string) {
   if (tracking.has(requestId)) return;
   tracking.add(requestId);
+  setSheet(projectId, index, { requestId, status: "pending" });
   try {
-    const job = await waitForJob(requestId, "image");
+    const job = await poll(projectId, requestId, "image");
     // The cast may have been reordered while this was drawn; find the sheet by its request.
     const at = getProject(projectId)?.sheets?.findIndex((sheet) => sheet?.requestId === requestId) ?? -1;
     if (at < 0) return;
@@ -120,7 +161,9 @@ async function trackSheet(projectId: string, index: number, requestId: string) {
         : { requestId, status: "failed", error: job.error?.message ?? "The design could not be drawn. Try again." },
     );
   } catch (error) {
-    setSheet(projectId, index, { requestId, status: "failed", error: message(error) });
+    const at = getProject(projectId)?.sheets?.findIndex((s) => s?.requestId === requestId) ?? -1;
+    if (at >= 0)
+      setSheet(projectId, at, { requestId, status: "failed", interrupted: uncertain(error), error: message(error) });
   } finally {
     tracking.delete(requestId);
   }
@@ -149,12 +192,18 @@ export async function writeScript(projectId: string) {
     patchProject(projectId, (p) => ({
       ...p,
       script,
-      sheets: script.characters.map((_, i) => (given[i] ? { requestId: given[i].requestId, status: "pending" as const } : null)),
+      sheets: script.characters.map((_, i) =>
+        given[i] ? { requestId: given[i].requestId, status: "pending" as const } : null,
+      ),
     }));
     const sheets = Promise.all(given.map((member, index) => trackSheet(projectId, index, member.requestId)));
     if (getProject(projectId)?.review) return;
     // The page waits for the design sheets, since it is drawn from them.
     await sheets;
+    if (getProject(projectId)?.sheets?.some((s) => s?.status === "failed")) {
+      patchProject(projectId, (p) => ({ ...p, review: true }));
+      return;
+    }
     await drawPage(projectId, "First draft");
   } catch (error) {
     patchProject(projectId, (p) => ({ ...p, error: message(error) }));
@@ -163,314 +212,512 @@ export async function writeScript(projectId: string) {
   }
 }
 
-/** Draws a new version of the page: fresh from the script, or an edit of the current one. */
+const operation = () => crypto.randomUUID();
+const uncertain = (e: unknown) =>
+  !(e instanceof ApiError) || ["locked", "network", "timeout", "upstream_error", "error", "internal_error"].includes(e.code);
+
 export async function drawPage(projectId: string, note: string, instruction?: string) {
   const project = getProject(projectId);
   if (!project?.script) return;
   const base = currentVersion(project);
-  const versionId = uid();
+  if (base?.status === "pending") return;
+  const edit = instruction && base?.url ? base : undefined;
+  const version: PageVersion = {
+    id: uid(),
+    operation: operation(),
+    requestId: "",
+    note,
+    status: "pending",
+    createdAt: Date.now(),
+    drawnFrom: edit?.drawnFrom ?? drawKey(project),
+    snapshot: edit?.snapshot ?? project.script,
+    references: edit?.references ?? designed(project),
+    source: base?.id,
+    instruction,
+  };
   patchProject(projectId, (p) => ({
     ...p,
+    versions: [...p.versions, version],
+    currentVersionId: version.id,
     error: undefined,
-    versions: [
-      ...p.versions,
-      { id: versionId, requestId: "", note, status: "pending", drawnFrom: drawKey(project), createdAt: Date.now() },
-    ],
-    currentVersionId: versionId,
   }));
-  try {
-    const { requestId } = await post<{ requestId: string }>("/api/page", {
-      script: project.script,
-      style: project.style,
-      sheets: designed(project),
-      edit: instruction && base?.url ? { imageUrl: base.url, instruction } : undefined,
-    });
-    patchVersion(projectId, versionId, { requestId });
-    await trackVersion(projectId, versionId, requestId);
-  } catch (error) {
-    dropVersion(projectId, versionId, message(error));
-  }
+  await runPage(projectId, version);
 }
 
-async function trackVersion(projectId: string, versionId: string, requestId: string) {
-  if (tracking.has(requestId)) return;
-  tracking.add(requestId);
-  try {
-    const job = await waitForJob(requestId, "image");
-    if (job.status === "completed" && job.url) patchVersion(projectId, versionId, { status: "ready", url: job.url });
-    else dropVersion(projectId, versionId, job.error?.message ?? "The page could not be drawn. Try again.");
-  } catch (error) {
-    dropVersion(projectId, versionId, message(error));
-  } finally {
-    tracking.delete(requestId);
-  }
-}
-
-/** A failed draw is removed and the previous page comes back, with the reason shown. */
-function dropVersion(projectId: string, versionId: string, reason: string) {
-  patchProject(projectId, (p) => {
-    const versions = p.versions.filter((v) => v.id !== versionId);
-    const fallback = [...versions].reverse().find((v) => v.status === "ready");
-    return {
-      ...p,
-      versions,
-      currentVersionId: p.currentVersionId === versionId ? fallback?.id : p.currentVersionId,
-      error: reason,
-    };
-  });
-}
-
-/**
- * Starts a film for the current page. Keyframes already painted for this page in the same
- * format are reused, and so is the shot plan when the language is unchanged, so a retake
- * or a change of model does not pay for them again or lose the user's edits.
- * With `review`, the film stops for approval once the keyframes and plan exist.
- */
-export async function animate(projectId: string, options: FilmOptions, review = false) {
-  const project = getProject(projectId);
-  const version = project && currentVersion(project);
-  if (!project?.script || !version?.url) return;
-  const previous = project.films[version.id];
-  const painted = previous?.options.format === options.format ? previous.keyframes.filter((k) => k.url) : [];
-  const keyframes = painted.length === project.script.panels.length ? painted : [];
-  const plan = keyframes.length && previous?.options.language === options.language ? previous.plan : undefined;
-  patchProject(projectId, (p) => ({
-    ...p,
-    filmOptions: options,
-    films: {
-      ...p.films,
-      [version.id]: { options, review, keyframes, plan, seconds: 0, takes: [], chosen: 0, status: "pending", createdAt: Date.now() },
-    },
-  }));
-  await produceFilm(projectId, version.id);
-}
-
-/** Replaces the film's fields. */
-function setFilm(projectId: string, versionId: string, change: (film: Film) => Film) {
-  patchProject(projectId, (p) => (p.films[versionId] ? { ...p, films: { ...p.films, [versionId]: change(p.films[versionId]) } } : p));
-}
-
-const filmOf = (projectId: string, versionId: string) => getProject(projectId)?.films[versionId];
-
-/**
- * Runs a film from wherever it stands: keyframes, shot plan, an optional pause for review,
- * then the takes. Each step records its request ids first, so a reload continues instead
- * of paying twice.
- */
-async function produceFilm(projectId: string, versionId: string) {
-  const key = `film:${projectId}:${versionId}`;
-  if (tracking.has(key)) return;
+export async function runPage(id: string, v: PageVersion) {
+  const key = "page:" + id + ":" + v.id;
+  const project = getProject(id);
+  if (!project?.script || tracking.has(key)) return;
+  const script = v.snapshot ?? project.script;
+  const before = project.versions.find((item) => item.id === v.source)?.url;
   tracking.add(key);
+  patchVersion(id, v.id, { interrupted: undefined });
   try {
-    const project = getProject(projectId);
-    const version = project?.versions.find((v) => v.id === versionId);
-    let film = project?.films[versionId];
-    if (!project?.script || !version?.url || !film) return;
-    const input = { script: project.script, style: project.style, pageUrl: version.url };
-
-    if (!film.keyframes.length) {
-      const { requestIds } = await post<{ requestIds: string[] }>("/api/keyframes", {
-        ...input,
-        sheets: designed(project),
-        format: film.options.format,
+    let requestId = v.requestId;
+    if (!requestId) {
+      if (!v.operation || (v.instruction && !before)) throw new ApiError("lost", "Page source unavailable. Please redraw.");
+      const response = await post<{ requestId: string }>("/api/page", {
+        operation: v.operation,
+        script,
+        style: project.style,
+        sheets: v.references,
+        edit: v.instruction ? { imageUrl: before, instruction: v.instruction } : undefined,
       });
-      setFilm(projectId, versionId, (f) => ({ ...f, keyframes: requestIds.map((requestId) => ({ requestId })) }));
+      requestId = response.requestId;
+      patchVersion(id, v.id, { requestId });
     }
-    await paintKeyframes(projectId, versionId);
-
-    film = filmOf(projectId, versionId);
-    if (!film || film.status !== "pending" || film.takes.length) return;
-    if (!film.plan) {
-      const { plan } = await post<{ plan: Plan }>("/api/plan", {
-        ...input,
-        keyframes: film.keyframes.map((k) => k.url),
-        options: film.options,
-      });
-      setFilm(projectId, versionId, (f) => ({ ...f, plan }));
+    const job = await poll(id, requestId, "image");
+    if (job.status !== "completed" || !job.url)
+      throw new ApiError("draw", job.error?.message ?? "Page failed. Please redraw.");
+    const result: Partial<PageVersion> = { status: "ready", readyAt: Date.now(), url: job.url };
+    if (before && v.instruction) {
+      try {
+        const edit = await post<{ script: Script; changed: number[]; warning?: string }>("/api/reconcile", {
+          script,
+          before,
+          after: job.url,
+          instruction: v.instruction,
+        });
+        result.snapshot = edit.script;
+        result.references = v.references?.filter((ref) => {
+          const look = script.characters.find((c) => c.name === ref.name)?.look;
+          return look !== undefined && edit.script.characters.some((c) => c.name === ref.name && c.look === look);
+        });
+        result.changed = edit.changed;
+        result.warning = edit.warning;
+      } catch {
+        result.warning = "Could not verify the edit. Compare your frames and dialogue with the page before rendering.";
+      }
     }
-
-    film = filmOf(projectId, versionId);
-    if (!film?.plan || film.status !== "pending") return;
-    if (film.review) return setFilm(projectId, versionId, (f) => ({ ...f, status: "review" }));
-    await renderFilm(projectId, versionId);
-  } catch (error) {
-    // Painted frames are kept, so trying again only redoes what failed.
-    setFilm(projectId, versionId, (f) => ({
-      ...f,
-      keyframes: f.keyframes.every((k) => k.url) ? f.keyframes : [],
-      status: "failed",
-      error: message(error),
-    }));
+    patchVersion(id, v.id, result);
+  } catch (e) {
+    if (uncertain(e))
+      patchVersion(id, v.id, { interrupted: "Connection interrupted. Resume this draw without starting another." });
+    else
+      patchProject(id, (p) => ({
+        ...p,
+        versions: p.versions.filter((item) => item.id !== v.id),
+        currentVersionId: p.currentVersionId === v.id ? v.source : p.currentVersionId,
+        error: message(e),
+      }));
   } finally {
     tracking.delete(key);
   }
 }
 
-/** Waits for every keyframe that is still being painted; each appears in the filmstrip as it lands. */
-async function paintKeyframes(projectId: string, versionId: string) {
-  await Promise.all(
-    (filmOf(projectId, versionId)?.keyframes ?? []).map(async (frame) => {
-      if (frame.url) return;
-      const job = await waitForJob(frame.requestId, "image");
-      if (job.status !== "completed" || !job.url) {
-        throw new ApiError("keyframe", job.error?.message ?? "A keyframe could not be painted. Try again.");
-      }
-      setFilm(projectId, versionId, (f) => ({
-        ...f,
-        keyframes: f.keyframes.map((k) => (k.requestId === frame.requestId ? { ...k, url: job.url } : k)),
-      }));
-    }),
-  );
+const filmOf = (id: string, vid: string) => getProject(id)?.films[vid];
+function setFilm(id: string, vid: string, change: (film: Film) => Film) {
+  patchProject(id, (p) => (p.films[vid] ? { ...p, films: { ...p.films, [vid]: change(p.films[vid]) } } : p));
+}
+function archive(f?: Film): Film[] {
+  if (!f) return [];
+  return [...(f.takes.some((t) => t.url) ? [{ ...f, history: undefined }] : []), ...(f.history ?? [])];
 }
 
-/** Submits the takes for a film whose keyframes and plan are ready, and follows them. */
-async function renderFilm(projectId: string, versionId: string) {
-  const project = getProject(projectId);
-  const film = project?.films[versionId];
-  if (!project || !film?.plan) return;
-  const { requestIds, seconds } = await post<{ requestIds: string[]; seconds: number }>("/api/video", {
-    style: project.style,
-    plan: film.plan,
-    keyframes: film.keyframes.map((k) => k.url),
-    options: film.options,
-  });
-  setFilm(projectId, versionId, (f) => ({
-    ...f,
-    seconds,
-    status: "pending",
-    takes: requestIds.map((requestId) => ({ requestId, status: "pending" })),
-  }));
-  await Promise.all(requestIds.map((requestId) => trackTake(projectId, versionId, requestId)));
-}
-
-/** Called from the review screen: the user has approved the shots. */
-export async function approveShots(projectId: string) {
-  const project = getProject(projectId);
-  const version = project && currentVersion(project);
-  if (!version || project?.films[version.id]?.status !== "review") return;
-  setFilm(projectId, version.id, (f) => ({ ...f, review: false, status: "pending", createdAt: Date.now() }));
-  try {
-    await renderFilm(projectId, version.id);
-  } catch (error) {
-    setFilm(projectId, version.id, (f) => ({ ...f, status: "failed", error: message(error) }));
-  }
-}
-
-/** Edits the shot plan while it is under review. */
-export function editPlan(projectId: string, versionId: string, change: (plan: Plan) => Plan) {
-  setFilm(projectId, versionId, (f) => (f.plan ? { ...f, plan: change(f.plan) } : f));
-}
-
-/** Repaints one keyframe during review, leaving the others and the plan as they are. */
-export async function redoKeyframe(projectId: string, versionId: string, index: number) {
-  const project = getProject(projectId);
-  const version = project?.versions.find((v) => v.id === versionId);
-  const film = project?.films[versionId];
-  if (!project?.script || !version?.url || !film) return;
-  const old = film.keyframes[index];
-  try {
-    const { requestIds } = await post<{ requestIds: string[] }>("/api/keyframes", {
-      script: project.script,
-      style: project.style,
-      pageUrl: version.url,
-      sheets: designed(project),
-      format: film.options.format,
-      panels: [index],
-    });
-    setFilm(projectId, versionId, (f) => ({
-      ...f,
-      keyframes: f.keyframes.map((k, i) => (i === index ? { requestId: requestIds[0] } : k)),
-    }));
-    await paintKeyframes(projectId, versionId);
-  } catch (error) {
-    // Put the old frame back; a failed redo should not cost the user the frame they had.
-    setFilm(projectId, versionId, (f) => ({ ...f, keyframes: f.keyframes.map((k, i) => (i === index ? old : k)), error: message(error) }));
-  }
-}
-
-function setTake(projectId: string, versionId: string, requestId: string, change: Partial<Take>) {
-  setFilm(projectId, versionId, (f) => {
-    const takes = f.takes.map((t) => (t.requestId === requestId ? { ...t, ...change } : t));
-    const settled = takes.every((t) => t.status !== "pending");
-    const anyReady = takes.some((t) => t.status === "ready");
-    // The film is ready once every take has finished and at least one succeeded.
-    const status = !settled ? f.status : anyReady ? "ready" : "failed";
-    // Show the first take that is ready; once the film is ready the user's pick is kept.
-    const chosen = f.status === "ready" && takes[f.chosen]?.status === "ready" ? f.chosen : Math.max(0, takes.findIndex((t) => t.status === "ready"));
-    return { ...f, takes, status, chosen, error: status === "failed" ? takes.find((t) => t.error)?.error : f.error };
-  });
-}
-
-async function trackTake(projectId: string, versionId: string, requestId: string) {
-  if (tracking.has(requestId)) return;
-  tracking.add(requestId);
-  try {
-    const job = await waitForJob(requestId, "video");
-    if (job.status === "completed" && job.url) {
-      setTake(projectId, versionId, requestId, { status: "ready", url: job.url });
-      void checkTake(projectId, versionId, requestId);
+export function restoreFilm(id: string, vid: string, index = 0) {
+  patchProject(id, (p) => {
+    const film = p.films[vid];
+    if (!film || film.status === "pending" || film.repaint) return p;
+    const old = film.history?.[index];
+    const films = { ...p.films };
+    if (!old) {
+      if (film.takes.some((t) => t.url)) return p;
+      delete films[vid];
     } else {
-      setTake(projectId, versionId, requestId, { status: "failed", error: job.error?.message ?? "The film could not be made. Try again." });
+      films[vid] = { ...old, history: archive(film).filter((f) => f !== old) };
     }
-  } catch (error) {
-    setTake(projectId, versionId, requestId, { status: "failed", error: message(error) });
-  } finally {
-    tracking.delete(requestId);
+    return { ...p, filmOptions: old?.options ?? p.filmOptions, films };
+  });
+}
+
+/** Only a reconciled, local edit can inherit sibling frames. */
+export function reusableFrames(project: Project, version: PageVersion, options: FilmOptions) {
+  const n = (version.snapshot ?? project.script)?.panels.length ?? 0;
+  const prev = project.films[version.id];
+  const own = [prev, ...(prev?.history ?? [])].find(
+    (f) => f && f.options.format === options.format && f.keyframes.length === n,
+  );
+  const source = version.source && version.changed && !version.warning ? project.films[version.source] : undefined;
+  return Array.from({ length: n }, (_, i) => {
+    const inherited =
+      source && source.options.format === options.format && !version.changed?.includes(i) ? source.keyframes[i] : undefined;
+    const k = own?.keyframes[i] ?? inherited;
+    return k?.url ? k : undefined;
+  });
+}
+
+export async function animate(id: string, options: FilmOptions, review = false) {
+  const p = getProject(id);
+  const v = p && currentVersion(p);
+  if (!p?.script || !v?.url) return;
+  const prev = p.films[v.id];
+  if (prev?.status === "pending" || prev?.repaint) return;
+  const frames = reusableFrames(p, v, options);
+  const same =
+    prev &&
+    prev.options.format === options.format &&
+    prev.options.language === options.language &&
+    frames.every((f, i) => f?.url && f.url === prev.keyframes[i]?.url);
+  const film: Film = {
+    operation: operation(),
+    history: archive(prev),
+    options,
+    review,
+    keyframes: frames.map((k) => k ?? { requestId: "", operation: operation() }),
+    plan: same ? prev.plan : undefined,
+    touched: same ? prev.touched : undefined,
+    seconds: filmSeconds(frames.length, options.model),
+    takes: [],
+    chosen: 0,
+    status: "pending",
+    createdAt: Date.now(),
+  };
+  patchProject(id, (project) => ({ ...project, filmOptions: options, films: { ...project.films, [v.id]: film } }));
+  await produceFilm(id, v.id);
+}
+
+function inputs(id: string, vid: string) {
+  const p = getProject(id)!;
+  const v = p.versions.find((v) => v.id === vid)!;
+  return { script: v.snapshot ?? p.script!, style: p.style, pageUrl: v.url!, sheets: v.references ?? designed(p) };
+}
+
+function setFrame(id: string, vid: string, index: number, patch: Partial<Keyframe>) {
+  setFilm(id, vid, (f) => ({ ...f, keyframes: f.keyframes.map((k, i) => (i === index ? { ...k, ...patch } : k)) }));
+}
+
+async function paint(id: string, vid: string, index: number) {
+  const film = filmOf(id, vid)!;
+  const frame = film.keyframes[index];
+  if (frame.url || frame.failed) return;
+  const v = getProject(id)!.versions.find((v) => v.id === vid)!;
+  try {
+    let requestId = frame.requestId;
+    if (!requestId) {
+      if (!frame.operation) throw new ApiError("missing", "Frame submission was interrupted.");
+      const result = await post<{ requestId: string }>("/api/keyframes", {
+        ...inputs(id, vid),
+        index,
+        format: film.options.format,
+        operation: frame.operation,
+        correction: frame.correction || (v.warning || v.changed?.includes(index) ? v.instruction : undefined),
+      });
+      requestId = result.requestId;
+      setFrame(id, vid, index, { requestId });
+    }
+    const job = await poll(id, requestId, "image");
+    if (!job.url || job.status !== "completed") throw new ApiError("frame", job.error?.message ?? "Frame failed.");
+    setFrame(id, vid, index, { url: job.url, error: undefined });
+  } catch (e) {
+    setFrame(id, vid, index, { failed: !uncertain(e), error: message(e) });
   }
 }
 
-/**
- * Checks a finished take for dropped lines and visible mistakes. The check is advice:
- * if it cannot run, the take is simply shown without one.
- */
-async function checkTake(projectId: string, versionId: string, requestId: string) {
-  const film = filmOf(projectId, versionId);
-  const take = film?.takes.find((t) => t.requestId === requestId);
-  if (!film?.plan || !take?.url || take.check) return;
-  setTake(projectId, versionId, requestId, { check: { status: "checking", missing: [], issues: [] } });
+async function planFilm(id: string, vid: string) {
+  const f = filmOf(id, vid)!;
+  const { plan } = await post<{ plan: Plan }>("/api/plan", {
+    ...inputs(id, vid),
+    keyframes: f.keyframes.map((k) => k.url),
+    options: f.options,
+  });
+  if (plan.shots.length !== f.keyframes.length) throw new ApiError("plan", "The shots do not match the page.");
+  return plan;
+}
+
+async function produceFilm(id: string, vid: string) {
+  const key = "film:" + id + ":" + vid;
+  const f = filmOf(id, vid);
+  if (!f || tracking.has(key)) return;
+  tracking.add(key);
   try {
-    const strips = await filmStrips(take.url, shotTimes(film.plan, film.seconds));
-    const found = await post<{ missing: string[]; issues: { shot: number; problem: string }[] }>("/api/check", {
+    if (f.takes.length) {
+      await Promise.all(f.takes.map((t, i) => (t.status === "pending" ? runTake(id, vid, i) : undefined)));
+      return;
+    }
+    if (!f.keyframes.length) throw new ApiError("legacy", "This older draft was interrupted. Start a new film.");
+    await Promise.all(f.keyframes.map((_, i) => paint(id, vid, i)));
+    const current = filmOf(id, vid)!;
+    const incomplete = current.keyframes.filter((k) => !k.url);
+    if (incomplete.length) {
+      setFilm(id, vid, (g) => ({
+        ...g,
+        status: incomplete.some((k) => k.failed) ? "failed" : "paused",
+        error: incomplete[0].error,
+      }));
+      return;
+    }
+    const plan = current.plan ?? (await planFilm(id, vid));
+    if (!current.seconds) setFilm(id, vid, (g) => ({ ...g, seconds: filmSeconds(plan.shots.length, g.options.model) }));
+    const v = getProject(id)!.versions.find((v) => v.id === vid)!;
+    const review = current.review || !!plan.concerns?.length || plan.fallback || !!v.warning || !v.snapshot;
+    setFilm(id, vid, (g) => ({ ...g, plan, status: review ? "review" : "pending" }));
+    if (!review) await beginTakes(id, vid);
+  } catch (e) {
+    setFilm(id, vid, (g) => ({ ...g, status: "paused", error: message(e) }));
+  } finally {
+    tracking.delete(key);
+  }
+}
+
+async function beginTakes(id: string, vid: string) {
+  const f = filmOf(id, vid)!;
+  const takes: Take[] = Array.from({ length: f.options.takes }, () => ({
+    operation: operation(),
+    status: "pending",
+    requestId: "",
+  }));
+  setFilm(id, vid, (g) => ({ ...g, review: false, status: "pending", takes, error: undefined }));
+  await Promise.all(takes.map((_, index) => runTake(id, vid, index)));
+}
+
+export async function approveShots(id: string) {
+  const p = getProject(id);
+  const v = p && currentVersion(p);
+  const film = v && p?.films[v.id];
+  if (!v || !film?.plan || film.status !== "review" || film.repaint || film.keyframes.some((k) => !k.url)) return;
+  await beginTakes(id, v.id);
+}
+
+export function editPlan(id: string, vid: string, change: (plan: Plan) => Plan) {
+  setFilm(id, vid, (f) => {
+    if (!f.plan || f.repaint) return f;
+    const plan = change(f.plan);
+    const touched = { ...f.touched };
+    plan.shots.forEach((shot, i) => {
+      for (const field of Object.keys(shot) as (keyof typeof shot)[]) {
+        if (shot[field] !== f.plan!.shots[i][field]) touched[i] = [...new Set([...(touched[i] ?? []), field])];
+      }
+    });
+    return { ...f, plan, touched };
+  });
+}
+
+export async function redoKeyframe(id: string, vid: string, index: number, correction = "") {
+  const f = filmOf(id, vid);
+  const old = f?.keyframes[index];
+  if (!f?.plan || f.status !== "review" || f.repaint || !old?.url) return;
+  const op = operation();
+  setFilm(id, vid, (g) => ({
+    ...g,
+    repaint: { index, old, correction, operation: op },
+    error: undefined,
+    keyframes: g.keyframes.map((k, i) => (i === index ? { operation: op, requestId: "", correction } : k)),
+  }));
+  await finishRepaint(id, vid);
+}
+
+async function finishRepaint(id: string, vid: string) {
+  const key = "repaint:" + id + ":" + vid;
+  const f = filmOf(id, vid);
+  if (!f?.repaint || !f.plan || tracking.has(key)) return;
+  const { index, old } = f.repaint;
+  tracking.add(key);
+  try {
+    await paint(id, vid, index);
+    const k = filmOf(id, vid)!.keyframes[index];
+    if (!k.url) {
+      if (!k.failed) {
+        setFilm(id, vid, (g) => ({ ...g, error: "Repaint interrupted. Resume or restore the previous frame." }));
+        return;
+      }
+      throw new ApiError("frame", k.error ?? "Repaint failed.");
+    }
+    const updated = await planFilm(id, vid);
+    const shots = f.plan.shots.map((shot, i) => {
+      if (Math.abs(i - index) > 1 || updated.fallback) return shot;
+      const next = { ...updated.shots[i], line: shot.line };
+      for (const field of f.touched?.[i] ?? []) Object.assign(next, { [field]: shot[field as keyof typeof shot] });
+      return next;
+    });
+    setFilm(id, vid, (g) => ({
+      ...g,
+      repaint: undefined,
+      plan: { ...f.plan!, shots, concerns: updated.concerns, fallback: updated.fallback },
+      error: updated.fallback ? "Replanning unavailable. Verify this shot and its neighbors." : undefined,
+    }));
+  } catch (e) {
+    setFilm(id, vid, (g) => ({
+      ...g,
+      repaint: undefined,
+      keyframes: g.keyframes.map((k, i) => (i === index ? old : k)),
+      error: message(e),
+    }));
+  } finally {
+    tracking.delete(key);
+  }
+}
+export function recoverRepaint(id: string, vid: string, rollback: boolean) {
+  const f = filmOf(id, vid);
+  if (!f?.repaint || !f.error || tracking.has("repaint:" + id + ":" + vid)) return;
+  const { index, old } = f.repaint;
+  setFilm(id, vid, (g) => ({
+    ...g,
+    error: undefined,
+    repaint: rollback ? undefined : g.repaint,
+    keyframes: g.keyframes.map((k, i) => (rollback && i === index ? old : k)),
+  }));
+  if (!rollback) void finishRepaint(id, vid);
+}
+
+function setTake(id: string, vid: string, index: number, change: Partial<Take>) {
+  setFilm(id, vid, (f) => {
+    const takes = f.takes.map((t, i) => (i === index ? { ...t, ...change } : t));
+    const first = takes.findIndex((t) => t.status === "ready");
+    const chosen = takes[f.chosen]?.url ? f.chosen : Math.max(0, first);
+    const status = takes.some((t) => t.status === "pending")
+      ? "pending"
+      : first >= 0
+        ? "ready"
+        : takes.some((t) => t.status === "paused")
+          ? "paused"
+          : "failed";
+    return { ...f, takes, chosen, status, error: first < 0 ? takes.find((t) => t.error)?.error : undefined };
+  });
+}
+export function rateTake(id: string, vid: string, index: number, changes: Pick<Take, "kept" | "editConfirmed">) {
+  setTake(id, vid, index, changes);
+}
+
+async function runTake(id: string, vid: string, index: number) {
+  const key = "take:" + id + ":" + vid + ":" + index;
+  const film = filmOf(id, vid)!;
+  const take = film.takes[index];
+  if (tracking.has(key) || take.status !== "pending") return;
+  tracking.add(key);
+  try {
+    let requestId = take.requestId;
+    if (!requestId) {
+      if (!take.operation) throw new ApiError("legacy", "Missing submission ID. Choose a new take.");
+      const result = await post<{ requestId: string; seconds: number }>("/api/video", {
+        style: getProject(id)!.style,
+        plan: film.plan,
+        keyframes: film.keyframes.map((k) => k.url),
+        options: film.options,
+        operation: take.operation,
+      });
+      requestId = result.requestId;
+      setTake(id, vid, index, { requestId });
+    }
+    const job = await poll(id, requestId, "video");
+    if (!job.url || job.status !== "completed") throw new ApiError("video", job.error?.message ?? "Take failed.");
+    setTake(id, vid, index, { url: job.url, status: "ready", error: undefined });
+    void checkTake(id, vid, index);
+  } catch (e) {
+    setTake(id, vid, index, { status: uncertain(e) ? "paused" : "failed", error: message(e) });
+  } finally {
+    tracking.delete(key);
+  }
+}
+
+/** Resume unconfirmed jobs with the same IDs. Only confirmed failures need fresh ones. */
+export function retryFilm(id: string, vid: string, index?: number) {
+  const f = filmOf(id, vid);
+  if (!f || f.status === "pending" || f.status === "review" || tracking.has("film:" + id + ":" + vid)) return;
+  if (!f.keyframes.length) return;
+  const retry = (t: Take, i: number) =>
+    (index === undefined || i === index) && (t.status === "paused" || t.status === "failed");
+  setFilm(id, vid, (g) => ({
+    ...g,
+    status: "pending",
+    error: undefined,
+    review: g.review || !g.takes.length,
+    keyframes: g.keyframes.map((k) => (k.failed ? { requestId: "", operation: operation(), correction: k.correction } : k)),
+    takes: g.takes.map((t, i) =>
+      retry(t, i)
+        ? {
+            status: "pending",
+            requestId: t.status === "paused" ? t.requestId : "",
+            operation: t.status === "paused" ? t.operation : operation(),
+          }
+        : t,
+    ),
+  }));
+  void produceFilm(id, vid);
+}
+
+/** A check may finish while a different render is selected. Match by job ID. */
+async function checkTake(id: string, vid: string, index: number) {
+  const film = filmOf(id, vid);
+  const take = film?.takes[index];
+  if (!film?.plan || !take?.url || take.check?.status === "done") return;
+  const key = "check:" + take.requestId;
+  if (tracking.has(key)) return;
+  tracking.add(key);
+  const update = (changes: Partial<Take>) => {
+    const patch = (f: Film) => ({
+      ...f,
+      takes: f.takes.map((t) => (t.requestId === take.requestId ? { ...t, ...changes } : t)),
+    });
+    setFilm(id, vid, (f) => ({ ...patch(f), history: f.history?.map(patch) }));
+  };
+  const blank = { issues: [], missing: [] };
+  update({ check: { ...blank, status: "checking" } });
+  try {
+    const planned = panelStarts(film.plan, film.seconds, film.keyframes.length);
+    const { starts, approximate, strips } = await analyzeFilm(
+      take.url,
+      planned,
+      film.keyframes.map((k) => k.url!),
+    ).catch(() => ({ starts: planned, approximate: true, strips: [] }));
+    update({ starts, approximate });
+    const found = await post<FilmCheck>("/api/check", {
       filmUrl: take.url,
       plan: film.plan,
       listen: film.options.language === "en",
+      starts,
+      approximate,
       strips,
     });
-    setTake(projectId, versionId, requestId, { check: { status: "done", ...found } });
+    update({ check: { ...found, status: "done", visual: strips.length ? found.visual : "failed" } });
   } catch {
-    setTake(projectId, versionId, requestId, { check: { status: "done", missing: [], issues: [] } });
+    update({ check: { ...blank, status: "done", visual: "failed", dialogue: "failed" } });
+  } finally {
+    tracking.delete(key);
   }
 }
 
-/**
- * Called once when a project is shown. Anything still pending after a reload is picked
- * back up by its request id; anything that never reached Mage is cleared.
- */
-export function resume(projectId: string) {
-  const project = getProject(projectId);
-  if (!project) return;
-  if (!project.script) {
-    if (!project.error && !tracking.has(`start:${projectId}`)) void writeScript(projectId);
+export function resume(id: string) {
+  const p = getProject(id);
+  if (!p) return;
+  if (!p.script) {
+    if (tracking.has("start:" + id)) return;
+    if (p.preparingCast)
+      patchProject(id, (g) => ({
+        ...g,
+        preparingCast: false,
+        review: true,
+        given: g.castRequests?.flatMap((c) =>
+          c.requestId && c.look ? [{ requestId: c.requestId, look: c.look, name: c.name }] : [],
+        ),
+        error:
+          "Upload interrupted. Continue to review the characters that were accepted. Reattach missing pictures in the storyboard.",
+      }));
+    else if (!p.error) void writeScript(id);
     return;
   }
-  (project.sheets ?? []).forEach((sheet, index) => {
-    if (sheet?.status !== "pending") return;
-    if (sheet.requestId) void trackSheet(projectId, index, sheet.requestId);
-    else setSheet(projectId, index, null);
-  });
-  for (const version of project.versions) {
-    if (version.status !== "pending") continue;
-    if (version.requestId) void trackVersion(projectId, version.id, version.requestId);
-    else if (Date.now() - version.createdAt > 30_000) dropVersion(projectId, version.id, "That draw was interrupted.");
+  if (!p.versions.length && !p.review && !p.error && !tracking.has("script:" + id)) {
+    // A reload between script completion and the first draw should surface
+    // the storyboard instead of silently purchasing a page or hanging.
+    patchProject(id, (g) => ({ ...g, review: true }));
   }
-  for (const [versionId, film] of Object.entries(project.films)) {
-    if (film.status !== "pending") continue;
-    const pending = film.takes.filter((take) => take.status === "pending");
-    if (pending.length) pending.forEach((take) => void trackTake(projectId, versionId, take.requestId));
-    // Before the plan exists nothing expensive has been submitted, so carry on from there.
-    else if (!film.takes.length && (!film.plan || film.review)) void produceFilm(projectId, versionId);
-    // With a plan and no takes, the render may or may not have been submitted, so it is not repeated.
-    else if (!tracking.has(`film:${projectId}:${versionId}`) && Date.now() - film.createdAt > 150_000)
-      setFilm(projectId, versionId, (f) => ({ ...f, status: "failed", error: "That film was interrupted." }));
+  p.sheets?.forEach((s, i) => {
+    if (s?.status === "pending" && s.requestId) void trackSheet(id, i, s.requestId);
+    else if (s?.status === "pending" && !tracking.has("design:" + id + ":" + i)) setSheet(id, i, null);
+  });
+  for (const v of p.versions) if (v.status === "pending") void runPage(id, v);
+  for (const [vid, f] of Object.entries(p.films)) {
+    if (f.repaint && !f.error) void finishRepaint(id, vid);
+    else if (f.status === "pending") {
+      if (!f.operation && !f.takes.length)
+        setFilm(id, vid, (g) => ({
+          ...g,
+          status: "failed",
+          error: "Interrupted older job. Check the original result before purchasing another.",
+        }));
+      else void produceFilm(id, vid);
+    }
+    f.takes.forEach((t, i) => {
+      if (t.url && (!t.check || t.check.status === "checking")) void checkTake(id, vid, i);
+    });
   }
 }

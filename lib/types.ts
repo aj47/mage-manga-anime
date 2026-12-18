@@ -43,6 +43,7 @@ export interface Job {
 
 /** A character's design sheet: three views of the character, used as a reference image. */
 export interface Sheet {
+  interrupted?: boolean;
   requestId: string;
   status: "pending" | "ready" | "failed";
   url?: string;
@@ -50,6 +51,15 @@ export interface Sheet {
 }
 
 export interface PageVersion {
+  readyAt?: number;
+  operation?: string;
+  source?: string;
+  instruction?: string;
+  snapshot?: Script;
+  references?: { name: string; url: string }[];
+  changed?: number[];
+  warning?: string;
+  interrupted?: string;
   id: string;
   requestId: string;
   /** Fingerprint of the storyboard and cast this version was drawn from. */
@@ -63,12 +73,20 @@ export interface PageVersion {
 }
 
 export interface Keyframe {
+  operation?: string;
+  correction?: string;
+  error?: string;
+  failed?: boolean;
   requestId: string;
   url?: string;
 }
 
 /** What the automatic check found in a finished take. */
+export type Coverage = "complete" | "partial" | "unavailable" | "failed";
 export interface FilmCheck {
+  dialogue?: Coverage;
+  visual?: Coverage;
+  suspectLines?: { shot: number; problem: string }[];
   status: "checking" | "done";
   /** Lines the film was told to speak that were not heard in its audio. */
   missing: string[];
@@ -78,8 +96,13 @@ export interface FilmCheck {
 
 /** One render of the film. With two takes, both come from the same keyframes and plan. */
 export interface Take {
+  kept?: boolean;
+  editConfirmed?: boolean;
+  operation?: string;
+  starts?: number[];
+  approximate?: boolean;
   requestId: string;
-  status: "pending" | "ready" | "failed";
+  status: "pending" | "ready" | "failed" | "paused";
   url?: string;
   error?: string;
   check?: FilmCheck;
@@ -90,6 +113,10 @@ export interface Take {
  * redrawn as an anime frame), the shot plan, an optional pause for review, then the takes.
  */
 export interface Film {
+  operation?: string;
+  history?: Film[];
+  repaint?: { index: number; old: Keyframe; correction: string; operation: string };
+  touched?: Record<number, string[]>;
   options: FilmOptions;
   /** True when the user asked to review the shots before rendering. */
   review: boolean;
@@ -99,12 +126,13 @@ export interface Film {
   takes: Take[];
   /** Index of the take being shown. */
   chosen: number;
-  status: "pending" | "review" | "ready" | "failed";
+  status: "pending" | "review" | "ready" | "failed" | "paused";
   error?: string;
   createdAt: number;
 }
 
 export interface Project {
+  receipts?: Record<string, number | null>;
   id: string;
   idea: string;
   style: string;
@@ -112,6 +140,8 @@ export interface Project {
   /** True while the user is reviewing the storyboard before the first page is drawn. */
   review?: boolean;
   /** Characters the user added on the first screen: their look and the design sheet in progress. */
+  preparingCast?: boolean;
+  castRequests?: { name: string; operation: string; look?: string; requestId?: string }[];
   given?: { name: string; look: string; requestId: string }[];
   /** Design sheets, in the same order as `script.characters`. */
   sheets?: (Sheet | null)[];

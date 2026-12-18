@@ -73,6 +73,7 @@ export function keyframePrompt(
       : "Widescreen and full bleed. Keep the panel's composition, poses, expressions, characters and outfits.";
   return `This manga page has ${script.panels.length} panels, read left to right, top to bottom. Take panel ${index + 1} (${panel.shot}: ${panel.description}) and redraw only that panel as one finished frame from a high-budget anime: ${style.anime}.
 ${frame} Draw it the way an anime studio would: clean, even line art, flat cel shading with simple two-tone shadows, a detailed painted background and cinematic lighting. No hatching, no screentone, no speed lines, no ink texture.
+Where a description or design sheet disagrees with the visible panel, preserve the page’s edited design, props and composition.
 No text of any kind: no speech bubbles, no sound effects, no captions, no panel border.
 This frame will be animated, so draw states, not moments. Draw what stays true for the whole shot: the place, the light, the weather in the air, the characters in their pose, and lasting conditions such as wet hair, soaked clothes, a flushed face or dirt on skin. Leave out every individual thing that is mid-motion or would move a moment later, because anything drawn here stays frozen in the film:
 - on characters: no water droplets or streaks on skin, no tears, sweat beads, drool or blood drips. Show wet skin as an even sheen instead.
@@ -105,8 +106,10 @@ const stop = (text: string) => text.trim().replace(/[.!?]*$/, ".");
 export function renderPlan(plan: Plan, styleId: string, seconds: number, language: string) {
   const times = shotTimes(plan, seconds);
   const lines = plan.shots.map((shot, index) => {
-    const speech = shot.line?.text.trim() ? ` ${shot.line.speaker} says, ${shot.line.tone || "plainly"}: "${shot.line.text.trim()}"` : "";
-    return `Shot ${index + 1} (${times[index].from}s to ${times[index].to}s). Key pose: reference image ${index + 1}. Camera: ${stop(shot.camera)} Action: ${stop(shot.action)} In motion throughout: ${stop(shot.moving)}${speech}`;
+    const speech = shot.line?.text.trim()
+      ? ` ${shot.line.speaker} says, ${shot.line.tone || "plainly"}: "${shot.line.text.trim()}"`
+      : "";
+    return `Shot ${index + 1} (${times[index].from}s to ${times[index].to}s). Key pose: reference image ${index + 1}. Camera: ${stop(shot.camera)} Action: ${stop(shot.action)} Secondary motion: ${stop(shot.moving)}${speech}`;
   });
   const sound = plan.sound.replace(/\s*No other spoken lines\.?\s*$/i, "");
   return `${filmOpening(styleId, seconds, plan.shots.length, language)}\n\n${lines.join("\n\n")}\n\nSound: ${stop(sound)} No other spoken lines.`;
@@ -117,14 +120,44 @@ export function renderPlan(plan: Plan, styleId: string, seconds: number, languag
  * writes a better one from the page and keyframes; this is the fallback when that fails.
  */
 export function planFromScript(script: Script, language: string): Plan {
+  const dialogue = script.panels.flatMap((p, i) => p.dialogue.filter((d) => d.line.trim()).map((d) => ({ ...d, panel: i })));
+  const concerns: NonNullable<Plan["concerns"]> = [];
+  const count = script.panels.length;
+  const lines = new Map<number, (typeof dialogue)[number]>();
+  // Keep the lettering in reading order. Leave space for every remaining line.
+  // A double bubble may need to start one shot earlier or finish in the next.
+  let next = 0;
+  for (const [i, line] of dialogue.entries()) {
+    if (i >= count) {
+      concerns.push({
+        shot: line.panel + 1,
+        problem: "No free slot for this line. Review the dialogue and combine or shorten it before rendering.",
+        fix: "",
+      });
+      continue;
+    }
+    const slot = Math.max(next, Math.min(line.panel, count - (Math.min(dialogue.length, count) - i)));
+    lines.set(slot, line);
+    next = slot + 1;
+    if (slot !== line.panel)
+      concerns.push({
+        shot: slot + 1,
+        problem: "This line belongs to panel " + (line.panel + 1) + ". Check the speaker and timing.",
+        fix: "",
+      });
+  }
   return {
-    shots: script.panels.map((p) => ({
-      seconds: p.dialogue.length ? 4 : 3,
-      camera: p.shot,
-      action: p.motion,
-      moving: "hair, clothes, weather and every effect in frame",
-      line: p.dialogue[0] ? { speaker: p.dialogue[0].speaker, tone: `in ${language}`, text: p.dialogue[0].line } : null,
-    })),
+    concerns: concerns.slice(-8),
+    shots: script.panels.map((p, i) => {
+      const d = lines.get(i);
+      return {
+        seconds: d ? 4 : 3,
+        camera: p.shot,
+        action: p.motion,
+        moving: "Natural secondary movement that settles with the action",
+        line: d ? { speaker: d.speaker, tone: `in ${language}`, text: d.line } : null,
+      };
+    }),
     sound: "Voiced dialogue, fitting sound effects and a short score that builds to the final shot.",
   };
 }

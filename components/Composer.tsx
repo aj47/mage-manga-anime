@@ -1,22 +1,18 @@
 "use client";
 
-import { ArrowRight, ImageUp, Play, X } from "lucide-react";
+import { ArrowRight, ImageUp, X, Shuffle, ArrowUpRight } from "lucide-react";
 import { useRef, useState } from "react";
+import { Playback } from "./Playback";
 import { startProject, type CastSeed } from "@/lib/client/actions";
 import { fileToDataUrl } from "@/lib/client/image";
+import { outcomes } from "@/lib/outcomes";
 import { GEMS } from "@/lib/film";
 import { openProject, removeProject } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
 import { STYLES } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
-const EXAMPLES = [
-  "A courier girl outruns a storm spirit across neon rooftops to deliver one last letter.",
-  "An old swordsman teaches his cocky apprentice a lesson using only a wooden spoon.",
-  "A shy robot barista serves its very first customer on a rainy night.",
-];
-
-export function Composer({ recents }: { recents: Project[] }) {
+export function Composer({ recents, preview }: { recents: Project[]; preview?: boolean }) {
   // "Make your own" on a shared page arrives here with that page's idea and style filled in.
   const [idea, setIdea] = useState(() => new URLSearchParams(location.search).get("idea")?.slice(0, 600) ?? "");
   const [style, setStyle] = useState<string>(() => {
@@ -26,178 +22,228 @@ export function Composer({ recents }: { recents: Project[] }) {
   // Characters added here are drawn from the user's own pictures and lead the story's cast.
   const [cast, setCast] = useState<CastSeed[]>([]);
   const picker = useRef<HTMLInputElement>(null);
-  const ready = idea.trim().length >= 3;
+  const [choice, setChoice] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [uploadError, setUploadError] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const example = GALLERY[choice];
+  const stats = outcomes(recents);
+  const ready = !preview && !loading && idea.trim().length >= 3;
+  function remix() {
+    setIdea(example.idea);
+    setStyle(example.style);
+    input.current?.focus();
+    input.current?.select();
+  }
   const submit = (review = false) => {
     if (ready) void startProject(idea.trim(), style, review, cast);
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-5 pb-20 pt-6 sm:px-8">
-      <p className="animate-rise text-sm font-medium uppercase tracking-[0.2em] text-seal">Manga page to anime film</p>
-      <h1 className="mt-4 animate-rise font-display text-6xl uppercase leading-[0.95] sm:text-8xl">
-        Write a scene.
-        <br />
-        Watch it move.
-      </h1>
-      <p className="mt-6 max-w-xl animate-rise text-lg text-fog">
-        Koma draws your idea as a manga page, then animates that page into a short anime film with voices and sound.
-      </p>
+    <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-16 pt-2 sm:px-8 lg:pt-[5vh]">
+      <div className="home-grid">
+        <div className="min-w-0">
+          <p className="eyebrow">Manga to anime</p>
+          <h1 className="home-title mt-2 font-display">
+            Write a scene.
+            <br />
+            <span className="text-[#ff674a]">Watch it move.</span>
+          </h1>
+          <p className="mt-3 max-w-md text-sm text-paper/75 sm:text-base">
+            Draw a page, change any panel, then turn it into a film with voices and sound.
+          </p>
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-        className="mt-9 animate-rise rounded-2xl border border-ash bg-coal p-3 transition focus-within:border-fog"
-      >
-        <textarea
-          autoFocus
-          value={idea}
-          onChange={(event) => setIdea(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+          <form
+            onSubmit={(event) => {
               event.preventDefault();
               submit();
-            }
-          }}
-          maxLength={600}
-          rows={3}
-          placeholder="Describe a scene in a sentence or two"
-          aria-label="Your scene"
-          className="block w-full resize-none bg-transparent px-2 pt-2 text-lg outline-none placeholder:text-fog/60"
-        />
-        <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
-          {cast.map((member, index) => (
-            <span key={index} className="flex items-center gap-2 rounded-full border border-ash py-1 pl-1 pr-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={member.image} alt="" className="size-7 rounded-full object-cover" />
-              <input
-                value={member.name}
-                maxLength={40}
-                placeholder="Name"
-                aria-label="Character name"
-                onChange={(event) => setCast(cast.map((m, i) => (i === index ? { ...m, name: event.target.value } : m)))}
-                className="w-24 bg-transparent text-sm outline-none placeholder:text-fog/60"
-              />
-              <button type="button" aria-label="Remove character" onClick={() => setCast(cast.filter((_, i) => i !== index))}>
-                <X className="size-3.5 text-fog" />
-              </button>
-            </span>
-          ))}
-          {cast.length < 3 && (
-            <button
-              type="button"
-              title={`Put yourself, a pet or your own character in the story, about ${GEMS.sheet} gems each`}
-              onClick={() => picker.current?.click()}
-              className="flex items-center gap-1.5 py-1 text-sm text-fog transition hover:text-paper"
-            >
-              <ImageUp className="size-4" />
-              Add a character from a picture
-            </button>
-          )}
-          <input
-            ref={picker}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) setCast([...cast, { name: "", image: await fileToDataUrl(file) }]);
             }}
-          />
+            className="mt-4 rounded-2xl border border-white/20 bg-coal p-3 shadow-xl transition focus-within:border-fog"
+          >
+            <textarea
+              ref={input}
+              value={idea}
+              onChange={(event) => setIdea(event.target.value)}
+              onKeyDown={(event) => {
+                if (!event.nativeEvent.isComposing && event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
+              maxLength={600}
+              rows={2}
+              placeholder="Describe a scene in a sentence or two"
+              aria-label="Your scene"
+              className="block w-full resize-none bg-transparent px-2 pt-2 text-lg outline-none placeholder:text-fog/60"
+            />
+            <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
+              {cast.map((member, index) => (
+                <span key={index} className="flex items-center gap-2 rounded-full border border-ash py-1 pl-1 pr-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={member.image} alt="" className="size-7 rounded-full object-cover" />
+                  <input
+                    value={member.name}
+                    maxLength={40}
+                    placeholder="Name"
+                    aria-label="Character name"
+                    onChange={(event) => setCast(cast.map((m, i) => (i === index ? { ...m, name: event.target.value } : m)))}
+                    className="w-24 bg-transparent text-sm outline-none placeholder:text-fog/60"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove character"
+                    onClick={() => setCast(cast.filter((_, i) => i !== index))}
+                  >
+                    <X className="size-3.5 text-fog" />
+                  </button>
+                </span>
+              ))}
+              {cast.length < 3 && (
+                <button
+                  type="button"
+                  title={`Put yourself, a pet or your own character in the story, about ${GEMS.sheet} gems each`}
+                  disabled={loading}
+                  onClick={() => picker.current?.click()}
+                  className="flex items-center gap-1.5 py-1 text-sm text-fog transition hover:text-paper"
+                >
+                  <ImageUp className="size-4" />
+                  {loading ? "Preparing…" : `Add a character · ${GEMS.sheet} gems`}
+                </button>
+              )}
+              <input
+                ref={picker}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  setLoading(true);
+                  setUploadError(false);
+                  try {
+                    const image = await fileToDataUrl(file);
+                    setCast((list) => [...list, { name: "", image }]);
+                  } catch {
+                    setUploadError(true);
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+              />
+            </div>
+            {uploadError && (
+              <p role="alert" className="text-sm text-orange-300">
+                Try a smaller JPEG or PNG.
+              </p>
+            )}
+            <p className="mt-1 px-2 text-[11px] text-fog">
+              Only add images you have permission to use. Mage and the AI director process them when you start.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+              <div role="radiogroup" aria-label="Art style" className="flex flex-wrap gap-1.5">
+                {STYLES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={style === option.id}
+                    title={option.hint}
+                    onClick={() => setStyle(option.id)}
+                    className={`rounded-full px-3 py-1.5 text-sm transition ${
+                      style === option.id ? "bg-paper text-ink" : "text-fog hover:text-paper"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex w-full items-center justify-between gap-1">
+                <button
+                  type="button"
+                  disabled={!ready}
+                  title="Edit the cast and every panel before anything is drawn"
+                  onClick={() => submit(true)}
+                  className="rounded-full px-1 py-2.5 text-sm text-paper/80 transition enabled:hover:text-paper disabled:opacity-40"
+                >
+                  Storyboard first{cast.length ? " · " + cast.length * GEMS.sheet : ""}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!ready}
+                  className="flex items-center gap-2 rounded-full bg-seal px-4 py-2.5 text-sm font-semibold text-ink transition enabled:hover:brightness-110 disabled:opacity-40"
+                >
+                  Draw the page · {GEMS.page + cast.length * GEMS.sheet}
+                  <ArrowRight className="size-4" />
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-fog">
+            <span>{preview ? "View only · Explore the examples" : "Estimated gems · Page in about 1–2 min"}</span>
+            <button
+              className="flex items-center gap-1 hover:text-paper"
+              onClick={() => {
+                const i = (choice + 1) % GALLERY.length;
+                setChoice(i);
+                setIdea(GALLERY[i].idea);
+                setStyle(GALLERY[i].style);
+              }}
+            >
+              <Shuffle size={13} /> Try an idea
+            </button>
+          </div>
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <div role="radiogroup" aria-label="Art style" className="flex flex-wrap gap-1.5">
-            {STYLES.map((option) => (
+        <section className="min-w-0">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="eyebrow">Made with Koma</p>
+            <a href={"/s#g=" + example.slug} className="flex items-center gap-1 text-xs text-fog hover:text-paper">
+              Open example <ArrowUpRight size={15} />
+            </a>
+          </div>
+          <Playback key={example.slug} item={{ ...example, ...galleryMedia(example.slug) }} />
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold leading-tight tracking-tight">{example.title}</h2>
+            <button
+              className="shrink-0 rounded-full border border-white/20 px-3 py-2 text-xs transition hover:border-paper"
+              onClick={remix}
+            >
+              Remix this scene
+            </button>
+          </div>
+          <div className="mt-4 grid grid-cols-5 gap-2">
+            {GALLERY.map((item, i) => (
               <button
-                key={option.id}
-                type="button"
-                role="radio"
-                aria-checked={style === option.id}
-                title={option.hint}
-                onClick={() => setStyle(option.id)}
-                className={`rounded-full px-3 py-1.5 text-sm transition ${
-                  style === option.id ? "bg-paper text-ink" : "text-fog hover:text-paper"
-                }`}
+                key={item.slug}
+                aria-label={"Preview " + item.title}
+                title={item.title}
+                aria-pressed={i === choice}
+                onClick={() => setChoice(i)}
+                className={
+                  "overflow-hidden rounded transition " +
+                  (i === choice ? "outline-2 outline-offset-2 outline-seal" : "opacity-60 hover:opacity-100")
+                }
               >
-                {option.label}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={galleryMedia(item.slug).posterUrl} alt="" className="aspect-video w-full object-cover" />
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!ready}
-              title="Edit the cast and every panel before anything is drawn"
-              onClick={() => submit(true)}
-              className="rounded-full px-4 py-2.5 text-sm text-fog transition enabled:hover:text-paper disabled:opacity-40"
-            >
-              Storyboard first
-            </button>
-            <button
-              type="submit"
-              disabled={!ready}
-              className="flex items-center gap-2 rounded-full bg-seal px-5 py-2.5 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
-            >
-              Draw the page
-              <ArrowRight className="size-4" />
-            </button>
-          </div>
-        </div>
-      </form>
-
-      <div className="mt-5 flex animate-rise flex-col gap-2">
-        {EXAMPLES.map((example) => (
-          <button
-            key={example}
-            type="button"
-            onClick={() => setIdea(example)}
-            className="w-fit text-left text-sm text-fog underline decoration-ash underline-offset-4 transition hover:text-paper hover:decoration-fog"
-          >
-            {example}
-          </button>
-        ))}
+        </section>
       </div>
-
-      <section className="mt-14 animate-rise">
-        <h2 className="text-sm font-medium uppercase tracking-[0.2em] text-fog">Made with Koma</h2>
-        <ul className="mt-4 grid gap-5 sm:grid-cols-2">
-          {GALLERY.map((example) => (
-            <li key={example.slug}>
-              <a href={`/s#g=${example.slug}`} className="group block">
-                <span className="relative block aspect-video overflow-hidden rounded-lg bg-coal">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={galleryMedia(example.slug).posterUrl}
-                    alt=""
-                    loading="lazy"
-                    className="size-full object-cover transition duration-500 group-hover:scale-105"
-                  />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={galleryMedia(example.slug).pageUrl}
-                    alt=""
-                    loading="lazy"
-                    className="absolute bottom-2 left-2 w-[18%] rounded-sm shadow-lg ring-1 ring-ink/40"
-                  />
-                  <span className="absolute bottom-2 right-2 grid size-9 place-items-center rounded-full bg-ink/70 text-paper">
-                    <Play className="size-4 fill-current" />
-                  </span>
-                </span>
-                <span className="mt-2.5 block font-medium">{example.title}</span>
-                <span className="mt-0.5 line-clamp-1 block text-sm text-fog">“{example.idea}”</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       {recents.length > 0 && (
         <section className="mt-12 animate-rise">
           <h2 className="text-sm font-medium uppercase tracking-[0.2em] text-fog">Your scenes</h2>
           <ul className="mt-4 flex gap-4 overflow-x-auto pb-2">
             {recents.map((project) => {
+              const busy =
+                project.preparingCast ||
+                (!project.script && !project.error) ||
+                project.sheets?.some((s) => s?.status === "pending") ||
+                project.versions.some((v) => v.status === "pending") ||
+                Object.values(project.films).some((f) => f.status === "pending" || !!f.repaint);
               const page = [...project.versions].reverse().find((v) => v.url);
               return (
                 <li key={project.id} className="group relative w-28 shrink-0">
@@ -209,14 +255,18 @@ export function Composer({ recents }: { recents: Project[] }) {
                       )}
                     </span>
                     <span className="mt-2 line-clamp-2 block text-xs text-fog group-hover:text-paper">
+                      {busy && <b className="block text-seal">In progress</b>}
                       {project.script?.title ?? project.idea}
                     </span>
                   </button>
                   <button
                     type="button"
                     aria-label="Remove scene"
-                    onClick={() => removeProject(project.id)}
-                    className="absolute right-1 top-1 hidden rounded-full bg-ink/80 p-1 text-paper group-hover:block"
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm("Remove this scene and its saved takes from this browser?")) removeProject(project.id);
+                    }}
+                    className="absolute right-1 top-1 rounded-full bg-ink/80 p-1 text-paper sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                   >
                     <X className="size-3" />
                   </button>
@@ -224,6 +274,28 @@ export function Composer({ recents }: { recents: Project[] }) {
               );
             })}
           </ul>
+          {stats.median !== null && (
+            <details className="mt-4 max-w-2xl text-sm text-fog">
+              <summary>Studio stats · this browser only</summary>
+              <dl className="my-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ["Median to first page", stats.median + "s"],
+                  ["First renders kept", stats.firstKept + " / " + stats.first],
+                  ["Edits confirmed", stats.confirmed + " / " + stats.reviewed],
+                  ["Gems per kept take", stats.perFilm?.toLocaleString() ?? "—"],
+                ].map(([name, value]) => (
+                  <div key={name}>
+                    <dt className="text-xs">{name}</dt>
+                    <dd className="text-xl text-paper">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-xs">
+                Includes review time and completed jobs in these scenes. Keep marks a favorite. Edit results come from your
+                answers. Costs require a reported price for every completed job. Examples and mock jobs are excluded.
+              </p>
+            </details>
+          )}
         </section>
       )}
     </main>

@@ -11,13 +11,16 @@ import { renderPlan } from "@/lib/prompts";
  * submitted twice and the results differ only by chance.
  */
 export const POST = handler(
-  z.object({
-    style: z.string().max(20),
-    plan: PlanSchema,
-    keyframes: z.array(z.string().max(600)).min(1).max(8),
-    options: FilmOptionsSchema,
-  }),
-  async ({ style, plan, keyframes, options }) => {
+  z
+    .object({
+      operation: z.string().uuid(),
+      style: z.string().max(20),
+      plan: PlanSchema,
+      keyframes: z.array(z.string().max(600)).min(1).max(8),
+      options: FilmOptionsSchema,
+    })
+    .refine(({ plan, keyframes }) => plan.shots.length === keyframes.length),
+  async ({ operation, style, plan, keyframes, options }) => {
     const model = filmModel(options.model);
     const seconds = filmSeconds(plan.shots.length, options.model);
     const prompt = renderPlan(plan, style, seconds, languageName(options.language));
@@ -30,7 +33,8 @@ export const POST = handler(
       image: keyframes[0],
       additional_images: keyframes.slice(1),
     };
-    const jobs = await Promise.all(Array.from({ length: options.takes }, () => submit("video", model.architecture, body)));
-    return { requestIds: jobs.map((job) => job.id), seconds };
+    // One slot per HTTP request. A second take cannot hide an accepted sibling.
+    const job = await submit("video", model.architecture, body, operation, seconds * model.gems[options.resolution]);
+    return { requestId: job.id, seconds };
   },
 );

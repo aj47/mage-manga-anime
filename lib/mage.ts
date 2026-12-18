@@ -1,3 +1,4 @@
+import { reserve } from "./budget";
 import type { Job, JobStatus } from "./types";
 
 const BASE = "https://api.mage.space/v1";
@@ -76,11 +77,15 @@ export async function submit(
   kind: "image" | "video",
   architecture: string,
   body: Record<string, unknown>,
+  operation: string,
+  cost: number,
+  mockFrame?: number,
 ): Promise<Job> {
-  if (isMock) return { id: `mock_${kind}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`, status: "queued" };
+  if (isMock) return { id: `mock_${kind}_${Date.now()}_${operation}_${mockFrame ?? 0}`, status: "queued" };
+  await reserve(operation, cost);
   const r = await call<MageRequest>(`/${architecture}/generate`, {
     method: "POST",
-    headers: { "Idempotency-Key": crypto.randomUUID() },
+    headers: { "Idempotency-Key": operation },
     body: JSON.stringify(body),
   });
   return toJob(r);
@@ -88,15 +93,23 @@ export async function submit(
 
 export async function getJob(id: string): Promise<Job> {
   if (id.startsWith("mock_")) return mockJob(id);
+  if (isMock) throw new MageError("mock", "This request belongs to a live session.", 409);
   return toJob(await call<MageRequest>(`/requests/${encodeURIComponent(id)}/status`));
 }
 
 function mockJob(id: string): Job {
-  const [, kind, startedAt, seed] = id.split("_");
+  const [, kind, startedAt, , frame] = id.split("_");
   const elapsed = Date.now() - Number(startedAt);
   const takes = kind === "video" ? 12_000 : 4_000;
   if (elapsed < takes) return { id, status: elapsed < 1500 ? "queued" : "in_progress" };
   return kind === "video"
-    ? { id, status: "completed", url: "/mock/sample.mp4", width: 1280, height: 720, gems: 0 }
-    : { id, status: "completed", url: `/api/mock/page?seed=${seed}`, width: 1024, height: 1536, gems: 0 };
+    ? { id, status: "completed", url: "/gallery/storm/film.mp4", width: 1280, height: 720, gems: 0 }
+    : {
+        id,
+        status: "completed",
+        url: /^[1-5]$/.test(frame) ? `/mock/frame-${frame}.jpg` : "/gallery/storm/page.jpg",
+        width: 1024,
+        height: 1536,
+        gems: 0,
+      };
 }

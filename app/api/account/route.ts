@@ -1,17 +1,17 @@
-import { fail } from "@/lib/http";
-import { isMock } from "@/lib/mage";
+import { connection } from "next/server";
+import { reserve, previewOnly } from "@/lib/budget";
+import { locked } from "@/lib/http";
 
-/** The gem balance, shown in the header so the cost of each step has a context. */
-export async function GET() {
-  if (isMock) return Response.json({ gems: null });
+/** Only the remaining demo allowance is visible. Never forward account data. */
+export async function GET(request: Request) {
+  await connection();
+  const headers = { "Cache-Control": "private, no-store" };
+  if (previewOnly()) return Response.json({ viewOnly: true }, { headers });
+  if (locked(request)) return Response.json({ locked: true }, { headers });
+  if (process.env.MAGE_MOCK === "1") return Response.json({ mock: true }, { headers });
   try {
-    const res = await fetch("https://api.mage.space/v1/account", {
-      headers: { Authorization: `Bearer ${process.env.MAGE_API_KEY}` },
-      cache: "no-store",
-    });
-    const body = await res.json();
-    return Response.json({ gems: body?.gems?.balance ?? null }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ remaining: await reserve() }, { headers });
   } catch {
-    return fail(502, "upstream_error", "Could not read the balance.");
+    return Response.json({ unavailable: true }, { headers });
   }
 }

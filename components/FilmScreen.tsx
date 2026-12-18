@@ -1,14 +1,31 @@
 "use client";
 
-import { AlertTriangle, Check, Download, Play, RotateCw, SlidersHorizontal } from "lucide-react";
-import { useRef, useState } from "react";
+import { AlertTriangle, Download, Play, RotateCw, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+import { rateTake, retryFilm, restoreFilm } from "@/lib/client/actions";
+import type { usePlayback } from "./Playback";
 import { downloadUrl } from "@/lib/client/api";
-import { FILM_MODELS, FORMATS, LANGUAGES, estimateFilm, filmModel, gems, type FilmOptions } from "@/lib/film";
-import type { Film } from "@/lib/types";
+import {
+  FILM_MODELS,
+  FORMATS,
+  LANGUAGES,
+  GEMS,
+  filmSeconds,
+  estimateFilm,
+  filmModel,
+  gems,
+  type FilmOptions,
+} from "@/lib/film";
+import type { Film, Script } from "@/lib/types";
 import { Elapsed } from "./Elapsed";
 import { ShotsReview } from "./ShotsReview";
 
 interface Props {
+  edit?: string;
+  script?: Script;
+  playback: ReturnType<typeof usePlayback>;
+  needed: number;
+  warning?: string;
   projectId: string;
   versionId?: string;
   /** The finished page this film is made from, if there is one yet. */
@@ -25,34 +42,45 @@ interface Props {
 }
 
 /** The screen: an invitation to animate, the keyframes arriving, the shot review, then the film. */
-export function FilmScreen({ projectId, versionId, pageUrl, film, options, shots, fileName, onOptions, onAnimate, onChoose }: Props) {
+export function FilmScreen({
+  script,
+  edit,
+  playback,
+  needed,
+  warning,
+  projectId,
+  versionId,
+  pageUrl,
+  film,
+  options,
+  shots,
+  fileName,
+  onOptions,
+  onAnimate,
+  onChoose,
+}: Props) {
   const [showOptions, setShowOptions] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
-
-  // Autoplay only a film that finished while this screen was open, not one from an earlier visit.
-  const [seen, setSeen] = useState(film?.status);
-  const [fresh, setFresh] = useState(false);
-  if (film?.status !== seen) {
-    setSeen(film?.status);
-    setFresh(seen === "pending" && film?.status === "ready");
-  }
-
+  const { video, seek, active } = playback;
+  const [unavailable, setUnavailable] = useState<string>();
   if (film?.status === "review" && film.plan && versionId) {
-    return <ShotsReview projectId={projectId} versionId={versionId} film={film} />;
+    return <ShotsReview script={script} projectId={projectId} versionId={versionId} film={film} warning={warning} />;
   }
 
   const format = film?.options.format ?? options.format;
   const vertical = format === "9:16";
   const frames = film?.keyframes ?? [];
   const painted = frames.filter((frame) => frame.url);
-  const take = film?.status === "ready" ? film.takes[film.chosen] : undefined;
+  const take = film?.takes[film.chosen];
   const ready = Boolean(take?.url);
   const pending = film?.status === "pending";
   const shape = vertical ? "mx-auto aspect-[9/16] max-h-[70dvh]" : "aspect-video w-full";
   const model = filmModel(options.model);
-  // Frames already painted in this format are reused, so they are not charged again.
-  const reusable = film?.options.format === options.format && painted.length === shots;
-  const cost = estimateFilm(options, shots, reusable ? 0 : shots);
+  const cost = estimateFilm(options, shots, needed);
+  const retryCost = film
+    ? film.keyframes.filter((k) => k.failed).length * GEMS.keyframe +
+      film.takes.filter((t) => t.status === "failed").length * estimateFilm({ ...film.options, takes: 1 }, shots, 0)
+    : 0;
+  const previous = film?.history ?? [];
   const summary = [
     model.label,
     options.resolution,
@@ -115,122 +143,118 @@ export function FilmScreen({ projectId, versionId, pageUrl, film, options, shots
   );
 
   return (
-    <div>
-      {ready ? (
-        <video
-          ref={video}
-          key={take!.url}
-          src={take!.url}
-          controls
-          playsInline
-          loop
-          autoPlay={fresh}
-          className={`${shape} rounded-lg bg-black shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]`}
-        />
-      ) : (
-        <div className={`${shape} relative grid place-items-center overflow-hidden rounded-lg border border-ash bg-coal`}>
-          {/* While frames are painted, the newest one fills the screen. */}
-          {painted.length > 0 ? (
+    <div className="film-result min-w-0">
+      {ready && take?.url && film ? (
+        <>
+          <video
+            ref={video}
+            key={take.url}
+            src={take.url}
+            controls
+            playsInline
+            muted
+            preload="metadata"
+            onError={() => setUnavailable(take.url)}
+            className={shape + " rounded-lg bg-black shadow-xl"}
+          />
+          {unavailable === take.url && (
+            <p role="alert" className="text-orange-300">
+              This film could not load. Results may expire after 30 days.
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-fog">
+            <span>
+              {filmModel(film.options.model).label} · {film.options.resolution} · {film.seconds}s
+            </span>
+            <span>
+              {!take.starts || take.approximate ? "Approximate timing" : "Matched cuts"} · Panel {active + 1}
+            </span>
+          </div>
+        </>
+      ) : pending ? (
+        <div className="relative grid min-h-56 place-items-center overflow-hidden rounded-xl border border-ash bg-coal p-6 text-center sm:aspect-video">
+          {painted.length > 0 && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={painted.at(-1)!.url}
-              src={painted.at(-1)!.url}
-              alt=""
-              className="absolute inset-0 size-full animate-rise object-cover opacity-45"
-            />
-          ) : (
-            pageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={pageUrl} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-25 blur-xl" />
-            )
+            <img src={painted.at(-1)?.url} className="absolute inset-0 size-full object-cover opacity-30" alt="" />
           )}
-          {showOptions && !pending && (
-            <div className="absolute inset-0 z-10 grid animate-rise place-items-center overflow-y-auto bg-coal p-6">
-              <div className="w-full max-w-xl">
-                {optionsPanel}
+          <div className="relative">
+            <Progress film={film!} painted={painted.length} />
+          </div>
+        </div>
+      ) : film && versionId ? (
+        <div className="rounded-2xl border border-ash bg-coal p-6">
+          <p className="eyebrow">{film.status === "paused" ? "Interrupted" : "Needs attention"}</p>
+          <p role="alert" className="my-3 text-sm">
+            {film.error}
+          </p>
+          {film.keyframes.length > 0 && (
+            <button
+              className="rounded-full bg-paper px-4 py-2 text-sm text-ink"
+              onClick={() => retryFilm(projectId, versionId)}
+            >
+              {retryCost ? "Retry failed jobs · ~" + gems(retryCost) + " gems" : "Resume original jobs"}
+            </button>
+          )}
+          <button className="ml-3 text-sm underline" onClick={() => restoreFilm(projectId, versionId)}>
+            {previous.length ? "Return to saved film" : "Discard draft"}
+          </button>
+        </div>
+      ) : (
+        <div className="relative grid min-h-56 place-items-center overflow-hidden rounded-xl border border-ash bg-coal p-5 text-center sm:aspect-video">
+          {pageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={pageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-15 blur-[4px]" />
+          )}
+          <div className="relative">
+            <button
+              onClick={() => onAnimate(false)}
+              disabled={!pageUrl}
+              className="mx-auto flex items-center gap-2 rounded-full bg-seal px-5 py-3 font-semibold text-ink transition hover:brightness-110 disabled:bg-ash disabled:text-fog"
+            >
+              <Play size={18} fill="currentColor" /> Animate this page
+            </button>
+            <p className="mt-3 text-sm text-paper/85">
+              {pageUrl
+                ? filmSeconds(shots, options.model) + "s with sound · ~" + gems(cost) + " gems · usually 5–9 min"
+                : "Your finished page will become the film."}
+            </p>
+            {pageUrl && (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button
-                  type="button"
-                  onClick={() => setShowOptions(false)}
-                  className="mt-6 rounded-full bg-paper px-5 py-2 text-sm font-medium text-ink"
+                  onClick={() => onAnimate(true)}
+                  className="rounded-full border border-fog/50 px-4 py-2 text-sm hover:border-paper"
                 >
-                  Done
+                  Review shots first · {needed * GEMS.keyframe} gems
                 </button>
+                {optionsButton}
               </div>
-            </div>
-          )}
-          <div className="relative px-6 text-center">
-            {pending ? (
-              <Progress film={film} painted={painted.length} />
-            ) : film?.status === "failed" ? (
-              <>
-                <p className="font-display text-3xl uppercase">No film this time</p>
-                <p className="mx-auto mt-2 max-w-sm text-sm text-fog">{film.error}</p>
-                <button
-                  type="button"
-                  onClick={() => onAnimate(false)}
-                  className="mx-auto mt-5 flex items-center gap-2 rounded-full bg-seal px-5 py-2.5 text-sm font-medium text-white"
-                >
-                  <RotateCw className="size-4" />
-                  Try again
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onAnimate(false)}
-                  disabled={!pageUrl}
-                  className="mx-auto flex items-center gap-3 rounded-full bg-seal py-3 pl-4 pr-6 text-lg font-medium text-white transition enabled:hover:scale-[1.03] enabled:hover:brightness-110 disabled:bg-ash disabled:text-fog"
-                >
-                  <span className="grid size-9 place-items-center rounded-full bg-white/20">
-                    <Play className="size-4 fill-current" />
-                  </span>
-                  Animate this page
-                </button>
-                <p className="mx-auto mt-4 max-w-xs text-sm text-fog">
-                  {pageUrl
-                    ? `One anime film, every panel a shot, with voices and sound. About ${gems(cost)} gems.`
-                    : "The film is made from your finished page."}
-                </p>
-                {pageUrl && (
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      title="See each keyframe and how it will move, and change either, before the film is rendered"
-                      onClick={() => onAnimate(true)}
-                      className="rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
-                    >
-                      Review shots first
-                    </button>
-                    {optionsButton}
-                  </div>
-                )}
-              </>
             )}
           </div>
         </div>
       )}
 
       {frames.length > 0 && (
-        <ol aria-label="Keyframes" className="mt-3 flex gap-2">
-          {frames.map((frame, index) => (
-            <li key={frame.requestId} className="min-w-0 flex-1">
+        <ol className="mt-3 flex gap-2" aria-label="Keyframes">
+          {frames.map((frame, i) => (
+            <li key={i} className="min-w-0 flex-1">
               <button
-                type="button"
-                disabled={!ready}
-                title={ready ? `Jump to shot ${index + 1}` : `Keyframe ${index + 1}`}
-                onClick={() => {
-                  if (!video.current || !film) return;
-                  video.current.currentTime = (index * film.seconds) / frames.length;
-                  void video.current.play();
-                }}
-                className={`relative block w-full overflow-hidden rounded bg-coal ${vertical ? "aspect-[9/16]" : "aspect-video"} ${ready ? "transition hover:brightness-125" : ""}`}
+                disabled={!frame.url}
+                onClick={() => (ready ? seek(i) : window.open(frame.url, "_blank", "noopener,noreferrer"))}
+                aria-label={(ready ? "Jump to shot " : "Inspect frame ") + (i + 1)}
+                aria-pressed={ready && active === i}
+                className={
+                  "relative block w-full overflow-hidden rounded bg-coal " +
+                  (vertical ? "aspect-[9/16]" : "aspect-video") +
+                  (ready && active === i ? " outline-2 outline-offset-1 outline-seal" : "")
+                }
               >
                 {frame.url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={frame.url} alt={`Keyframe ${index + 1}`} className="size-full animate-rise object-cover" />
+                  <img src={frame.url} alt="" className="size-full object-cover" />
                 ) : (
-                  <span className="inking absolute inset-0 opacity-20" />
+                  <span className={frame.error ? "text-xs text-orange-300" : "inking absolute inset-0 opacity-20"}>
+                    {frame.error && "Retry"}
+                  </span>
                 )}
               </button>
             </li>
@@ -238,95 +262,157 @@ export function FilmScreen({ projectId, versionId, pageUrl, film, options, shots
         </ol>
       )}
 
-      {ready && film && (
+      {ready && film && versionId && (
         <>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {film.takes.length > 1 && (
-              <div role="radiogroup" aria-label="Take" className="flex rounded-full border border-ash p-0.5">
-                {film.takes.map((each, index) => (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            {film.takes.length > 1 &&
+              film.takes.map((other, i) =>
+                other.url ? (
                   <button
-                    key={each.requestId}
-                    type="button"
-                    role="radio"
-                    aria-checked={film.chosen === index}
-                    disabled={each.status !== "ready"}
-                    onClick={() => onChoose(index)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm transition disabled:opacity-40 ${film.chosen === index ? "bg-paper text-ink" : "text-fog hover:text-paper"}`}
+                    key={i}
+                    aria-pressed={film.chosen === i}
+                    onClick={() => onChoose(i)}
+                    className="rounded-full border border-ash px-3 py-2 aria-pressed:bg-paper aria-pressed:text-ink"
                   >
-                    Take {index + 1}
+                    Take {i + 1}
                   </button>
-                ))}
-              </div>
-            )}
+                ) : (
+                  <button key={i} disabled={pending} onClick={() => retryFilm(projectId, versionId, i)} className="text-fog">
+                    Take {i + 1} ·{" "}
+                    {other.status === "pending"
+                      ? "Rendering…"
+                      : other.status === "paused"
+                        ? "Resume"
+                        : "Retry ~" + gems(retryCost) + " gems"}
+                  </button>
+                ),
+              )}
+            <button
+              aria-pressed={!!take?.kept}
+              onClick={() => rateTake(projectId, versionId, film.chosen, { kept: !take?.kept })}
+              className="rounded-full border border-ash px-4 py-2 aria-pressed:border-seal aria-pressed:text-seal"
+            >
+              {take?.kept ? "★ Kept" : "☆ Keep"}
+            </button>
             <a
-              href={downloadUrl(take!.url!, fileName)}
               download={fileName}
-              className="flex items-center gap-2 rounded-full bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:bg-white"
+              href={downloadUrl(take!.url!, fileName)}
+              className="flex items-center gap-2 rounded-full bg-paper px-4 py-2 font-medium text-ink"
             >
-              <Download className="size-4" />
-              Download film
+              <Download size={16} /> Download film
             </a>
-            <button
-              type="button"
-              title="Render again from the same frames and shots"
-              onClick={() => onAnimate(false)}
-              className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
-            >
-              <RotateCw className="size-4" />
-              Retake
-            </button>
-            <button
-              type="button"
-              title="Change a frame or how a shot moves, then render again"
-              onClick={() => onAnimate(true)}
-              className="rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
-            >
-              Edit shots
-            </button>
-            {optionsButton}
+            {!pending && (
+              <>
+                <button
+                  onClick={() => onAnimate(false)}
+                  className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 hover:border-fog"
+                >
+                  <RotateCw size={15} />
+                  Retake · ~{gems(cost)} gems
+                </button>
+                <button
+                  onClick={() => onAnimate(true)}
+                  className="rounded-full border border-ash px-4 py-2 hover:border-fog"
+                >
+                  Edit shots{needed ? " · " + needed * GEMS.keyframe + " gems" : ""}
+                </button>
+                {optionsButton}
+              </>
+            )}
           </div>
-          {showOptions && <div className="mt-3 animate-rise rounded-xl border border-ash bg-coal p-4">{optionsPanel}</div>}
-          <Checked film={film} />
+          {edit && (
+            <div className="mt-4 rounded-xl border border-ash p-3 text-sm">
+              <p className="text-fog">Did this change make it into the film?</p>
+              <p className="my-2">{edit}</p>
+              {[true, false].map((value) => (
+                <button
+                  key={String(value)}
+                  aria-pressed={take?.editConfirmed === value}
+                  onClick={() =>
+                    rateTake(projectId, versionId, film.chosen, {
+                      editConfirmed: take?.editConfirmed === value ? undefined : value,
+                    })
+                  }
+                  className="mr-2 rounded-full border border-ash px-3 py-1 aria-pressed:bg-paper aria-pressed:text-ink"
+                >
+                  {value ? "Yes" : "No"}
+                </button>
+              ))}
+            </div>
+          )}
+          <Checked film={film} seek={seek} />
         </>
+      )}
+      {showOptions && !pending && <div className="mt-3 rounded-xl border border-ash bg-coal p-4">{optionsPanel}</div>}
+      {!!previous.length && versionId && (
+        <details className="mt-4 text-sm" open={!ready}>
+          <summary className="text-fog">Saved renders · {previous.length}</summary>
+          {previous.map((old, i) => {
+            const url = old.takes[old.chosen]?.url;
+            return (
+              url && (
+                <div key={url} className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-ash p-3">
+                  <video
+                    controls
+                    muted
+                    playsInline
+                    src={url}
+                    preload="metadata"
+                    className="max-h-40 w-56 rounded bg-black"
+                  />
+                  <span>
+                    {filmModel(old.options.model).label} · {old.options.resolution}
+                  </span>
+                  <a href={downloadUrl(url, fileName)} download={fileName} className="underline">
+                    Download
+                  </a>
+                  <button
+                    disabled={pending}
+                    onClick={() => restoreFilm(projectId, versionId, i)}
+                    className="underline disabled:opacity-50"
+                  >
+                    Select render
+                  </button>
+                </div>
+              )
+            );
+          })}
+        </details>
       )}
     </div>
   );
 }
 
-/** What the automatic check found in the take on screen. */
-function Checked({ film }: { film: Film }) {
+function Checked({ film, seek }: { film: Film; seek: (i: number) => void }) {
   const check = film.takes[film.chosen]?.check;
-  if (!check) return null;
-  if (check.status === "checking") {
-    return <p className="mt-4 text-sm text-fog">Checking the film for dropped lines and mistakes</p>;
-  }
-  const problems = check.missing.length + check.issues.length;
-  if (!problems) {
-    return (
-      <p className="mt-4 flex items-center gap-2 text-sm text-fog">
-        <Check className="size-4" />
-        Checked: every line is spoken and no mistakes were spotted.
-      </p>
-    );
-  }
+  if (!check || check.status === "checking")
+    return <p className="mt-4 text-sm text-fog">Matching cuts and checking this take…</p>;
+  const items = [...check.issues, ...(check.suspectLines ?? [])];
+  const label = (state?: string) =>
+    state === "complete" ? "checked" : state === "partial" ? "partial" : state === "failed" ? "check failed" : "unavailable";
   return (
-    <div className="mt-4 rounded-xl border border-seal/40 bg-seal/10 p-3.5 text-sm">
-      <p className="flex items-center gap-2 font-medium">
-        <AlertTriangle className="size-4 text-seal" />
-        The check found {problems === 1 ? "something" : `${problems} things`} worth a look
+    <aside className="mt-4 rounded-xl border border-ash p-3 text-sm">
+      <p className="text-fog">
+        Sampled frames · {label(check.visual)}　 Dialogue · {label(check.dialogue)}
       </p>
-      <ul className="mt-2 space-y-1 text-paper/90">
-        {check.missing.map((line) => (
-          <li key={line}>Not heard: “{line}”</li>
-        ))}
-        {check.issues.map((issue, index) => (
-          <li key={index}>
-            Shot {issue.shot}: {issue.problem}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-fog">Retake renders it again as is. Edit shots lets you fix the direction first.</p>
-    </div>
+      {items.map((item, i) => (
+        <button
+          key={i}
+          className="mt-2 flex items-center gap-2 text-left text-orange-300"
+          onClick={() => seek(item.shot - 1)}
+        >
+          <AlertTriangle size={15} className="shrink-0" />
+          Replay shot {item.shot} · {item.problem}
+        </button>
+      ))}
+      {!check.suspectLines && check.missing.map((line, i) => <p key={i}>Not heard · {line}</p>)}
+      {!items.length && check.visual === "complete" && check.dialogue === "complete" && (
+        <p className="mt-1">No issues flagged in these samples. Listen for voice and sync.</p>
+      )}
+      {check.dialogue === "partial" && (
+        <p className="mt-1 text-xs text-fog">Wording compared in order. Timing or speaker identity remains unverified.</p>
+      )}
+    </aside>
   );
 }
 

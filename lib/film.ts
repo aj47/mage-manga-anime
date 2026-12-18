@@ -112,6 +112,17 @@ export const PlanSchema = z.object({
     .min(1)
     .max(8),
   sound: z.string().max(500),
+  fallback: z.boolean().optional(),
+  concerns: z
+    .array(
+      z.object({
+        shot: z.number().int().min(1).max(8),
+        problem: z.string().max(250),
+        fix: z.string().max(350),
+      }),
+    )
+    .max(8)
+    .optional(),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 export type Shot = Plan["shots"][number];
@@ -128,11 +139,14 @@ export function filmSeconds(shots: number, modelId: string) {
  */
 export function shotTimes(plan: Plan, seconds: number) {
   const total = plan.shots.reduce((sum, shot) => sum + Math.max(shot.seconds, 0.5), 0);
-  let clock = 0;
+  let clock = 0,
+    weight = 0;
   return plan.shots.map((shot, index) => {
     const from = clock;
-    const exact = clock + (Math.max(shot.seconds, 0.5) / total) * seconds;
-    clock = index === plan.shots.length - 1 ? seconds : Math.min(seconds, Math.round(exact * 2) / 2);
+    weight += Math.max(shot.seconds, 0.5);
+    const exact = (weight / total) * seconds;
+    const latest = seconds - (plan.shots.length - index - 1) * 0.5;
+    clock = index === plan.shots.length - 1 ? seconds : Math.max(from + 0.5, Math.min(latest, Math.round(exact * 2) / 2));
     return { from, to: clock };
   });
 }
@@ -149,3 +163,14 @@ export function estimateFilm(options: FilmOptions, shots: number, keyframesToPai
 
 /** "13,200" for prices, rounded to the nearest hundred above a thousand so estimates read as estimates. */
 export const gems = (n: number) => (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n)).toLocaleString("en-US");
+
+/** One timeline for playback, the reviewer and share links. */
+export function panelStarts(plan: Plan | undefined, seconds: number, count: number) {
+  return plan && plan.shots.length === count
+    ? shotTimes(plan, seconds).map((t) => t.from)
+    : Array.from({ length: count }, (_, i) => (i * seconds) / count);
+}
+
+export function intervals(starts: number[], seconds: number) {
+  return starts.map((from, i) => ({ from, to: starts[i + 1] ?? seconds }));
+}

@@ -1,8 +1,9 @@
-import { fail } from "@/lib/http";
+import { fail, locked } from "@/lib/http";
 import { MageError, explain, getJob } from "@/lib/mage";
 
 /** Thin status proxy. The browser polls this because Mage's API has no CORS and no webhooks. */
 export async function GET(_request: Request, ctx: RouteContext<"/api/jobs/[id]">) {
+  if (locked(_request)) return fail(401, "locked", "Enter the demo code to resume.");
   const { id } = await ctx.params;
   try {
     return Response.json(await getJob(id), { headers: { "Cache-Control": "no-store" } });

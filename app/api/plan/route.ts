@@ -12,13 +12,15 @@ export const maxDuration = 120;
  * the browser, where it can be reviewed and edited before anything is rendered.
  */
 export const POST = handler(
-  z.object({
-    script: ScriptSchema,
-    style: z.string().max(20),
-    pageUrl: z.string().max(600),
-    keyframes: z.array(z.string().max(600)).min(1).max(8),
-    options: FilmOptionsSchema,
-  }),
+  z
+    .object({
+      script: ScriptSchema,
+      style: z.string().max(20),
+      pageUrl: z.string().max(600),
+      keyframes: z.array(z.string().max(600)).min(1).max(8),
+      options: FilmOptionsSchema,
+    })
+    .refine(({ script, keyframes }) => script.panels.length === keyframes.length),
   async ({ script, style, pageUrl, keyframes, options }) => ({
     plan: await writePlan(script, style, pageUrl, keyframes, languageName(options.language)),
   }),

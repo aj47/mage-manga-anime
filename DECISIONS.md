@@ -2,10 +2,26 @@
 
 Running log of product and technical decisions for the Mage manga-to-anime assignment. Newest at the bottom. Open questions are listed first and move into the log once answered.
 
+## Current design · 18 December 2026
+
+**The page is also the player.** A panel selects a shot. A scrub highlights its source. Five bundled scenes can be played without signing in. New films search for persistent changes near planned cuts, compare adjacent references and refine each candidate at 24 Hz. Weak or ambiguous matches fall back to approximate timing. Merged gutters disable misleading hit targets while the numbered shot controls still work.
+
+**Why it matters.** In three saved 15-second tests, equal spacing landed a median 0.75 seconds late. Sampling from the original plan mixed scenes in 8 of 15 strips. The matched timeline found all 12 manually labelled transitions at the reference frame and kept all 60 review samples inside the intended shot on those same films. These films informed the detector. This is a regression check using FFmpeg thumbnails. Browser decoding and independent productions still need validation. Run `pnpm test:cuts` to reproduce.
+
+| Market shot 3 · planned samples | Same shot · observed cuts |
+| --- | --- |
+| ![Mixed chase and alley samples](docs/review/strip-planned.jpg) | ![Four chase samples](docs/review/strip-observed.jpg) |
+
+**Protect the expensive decision.** A page freezes the storyboard and references used for its drawing. Edits trigger visual comparison before frame reuse. An uncertain read, a staging concern, missing dialogue or a fallback plan stops at the still preview. A corrected frame causes its surrounding shots to be replanned while manual fields survive. Animation still renders a single clip per take so the soundtrack stays continuous. The default is one Cherry 2 Pro 1080p take. A five-panel page, five frames and 15 seconds cost an estimated 13,351 gems combined. A new take using all the same frames costs about 12,810.
+
+**Protect prior work.** Each frame and take gets a persisted operation ID before submission. Accepted sibling jobs survive a failure. A new render keeps older ones available for playback, export and restoration. A public reviewer sees a shared allowance after unlocking. The server reserves estimated gems once per operation. A live shared ledger and a fresh paid session still need separate validation.
+
+**Measure deliberate choices.** Local studio stats use first page completion time, explicit favorites among first successful renders per page, creator-confirmed edit survival, and reported gems across completed jobs per kept take. Missing billing suppresses that ratio. There is no remote event collection. Examples and mock jobs are excluded.
+
 ## Open questions
 
 - **How well does the automatic check hold up on real films?** On one existing film it caught a motorcycle riding the wrong way. Its false-alarm rate is unknown.
-- **Which film settings should the public demo default to?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
+- **Does the quality difference justify the default in a limited demo?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
 - **Should share links be short?** They carry their data in the URL today. Short links need a database.
 - **Is the name Koma staying?**
 

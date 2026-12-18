@@ -8,11 +8,11 @@ import type { PageVersion, Project } from "../types";
  * for 30 days, so the browser only needs to remember scripts, request ids and URLs.
  */
 const KEY = "koma.v2";
-const MAX_PROJECTS = 12;
 
 interface State {
   projects: Project[];
   activeId: string | null;
+  unsaved?: boolean;
 }
 
 const EMPTY: State = { projects: [], activeId: null };
@@ -30,11 +30,11 @@ function read(): State {
 }
 
 function write(next: State) {
-  state = next;
+  state = { ...next, unsaved: undefined };
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
-    // Storage full or blocked: the session still works from memory.
+    state = { ...next, unsaved: true };
   }
   listeners.forEach((listener) => listener());
 }
@@ -57,7 +57,7 @@ export const useHydrated = () =>
 export const getProject = (id: string) => read().projects.find((p) => p.id === id);
 
 export function addProject(project: Project) {
-  write({ projects: [project, ...read().projects].slice(0, MAX_PROJECTS), activeId: project.id });
+  write({ projects: [project, ...read().projects], activeId: project.id });
 }
 
 export function openProject(id: string | null) {

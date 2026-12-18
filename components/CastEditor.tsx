@@ -2,7 +2,7 @@
 
 import { ImageUp, Plus, Sparkles, X } from "lucide-react";
 import { useRef } from "react";
-import { designCharacter, editScript } from "@/lib/client/actions";
+import { designCharacter, editScript, trackSheet } from "@/lib/client/actions";
 import { fileToDataUrl } from "@/lib/client/image";
 import { GEMS } from "@/lib/film";
 import type { Project } from "@/lib/types";
@@ -20,6 +20,10 @@ export function CastEditor({ project }: { project: Project }) {
 
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
+      <li className="text-xs text-fog sm:col-span-2">
+        Each design or upload costs {GEMS.sheet} gems. Upload only with permission. Mage and the director process your
+        picture.
+      </li>
       {script.characters.map((character, index) => (
         <li key={index} className="flex gap-3 rounded-xl border border-ash bg-coal p-3">
           <Portrait project={project} index={index} />
@@ -40,6 +44,7 @@ export function CastEditor({ project }: { project: Project }) {
               {script.characters.length > 1 && (
                 <button
                   type="button"
+                  disabled={sheets.some((s) => s?.status === "pending")}
                   aria-label={`Remove ${character.name}`}
                   onClick={() =>
                     editScript(
@@ -114,6 +119,11 @@ function Portrait({ project, index }: { project: Project; index: number }) {
         )}
         {busy && <span className="inking absolute inset-0 opacity-30" />}
       </div>
+      {sheet?.interrupted && (
+        <button className="pt-1 text-xs underline" onClick={() => void trackSheet(project.id, index, sheet.requestId)}>
+          Resume design
+        </button>
+      )}
       <div className="mt-1.5 flex gap-1">
         <button
           type="button"

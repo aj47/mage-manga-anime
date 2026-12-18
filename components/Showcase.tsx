@@ -4,6 +4,8 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { readShare, type Shared } from "@/lib/client/share";
+import { Playback } from "./Playback";
+import { downloadUrl } from "@/lib/client/api";
 import { getStyle } from "@/lib/styles";
 
 const subscribe = (listener: () => void) => {
@@ -49,42 +51,33 @@ export function Showcase() {
         <main className="mx-auto grid w-full max-w-3xl flex-1 place-items-center px-5 pb-24 text-center">
           <div>
             <h1 className="font-display text-5xl uppercase">Nothing here</h1>
-            <p className="mt-3 text-fog">This link is incomplete or has expired. Shared pages and films stay up for 30 days.</p>
+            <p className="mt-3 text-fog">
+              This link is incomplete or has expired. Shared pages and films stay up for 30 days.
+            </p>
           </div>
         </main>
       )}
 
       {shared && (
-        <main
-          style={{ "--sheet": "clamp(20rem, calc((100dvh - 9rem) * 2 / 3), 34rem)" } as React.CSSProperties}
-          className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-x-14 gap-y-7 px-5 pb-16 pt-2 sm:px-8 lg:grid-cols-[var(--sheet)_minmax(0,1fr)]"
-        >
-          <a href={shared.pageUrl} target="_blank" rel="noreferrer" className="block lg:row-span-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={shared.pageUrl}
-              alt={`Manga page: ${shared.title}`}
-              className="w-full rounded-sm bg-paper shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]"
-            />
-          </a>
-          <div>
-            <p className="text-sm font-medium uppercase tracking-[0.2em] text-seal">{getStyle(shared.style).label}</p>
-            <h1 className="mt-3 font-display text-4xl uppercase leading-none sm:text-6xl">{shared.title}</h1>
-            <p className="mt-4 max-w-2xl text-lg text-fog">{shared.logline}</p>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-8">
+          <p className="eyebrow">
+            {getStyle(shared.style).label} · {shared.expires ? "Shared scene" : "Made with Koma"}
+          </p>
+          <h1 className="mt-2 font-display text-4xl uppercase sm:text-6xl">{shared.title}</h1>
+          <p className="my-4 max-w-3xl text-fog">{shared.logline}</p>
+          <Playback key={hash} item={shared} />
+          <div className="mt-6 flex flex-wrap gap-4 text-sm">
+            <a className="underline" href={downloadUrl(shared.pageUrl, "koma-page.jpg")} download="koma-page.jpg">
+              Download page
+            </a>
             {shared.filmUrl && (
-              <video
-                src={shared.filmUrl}
-                poster={shared.posterUrl}
-                controls
-                playsInline
-                loop
-                className="mt-8 aspect-video w-full rounded-lg bg-black shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]"
-              />
+              <a className="underline" href={downloadUrl(shared.filmUrl, "koma-film.mp4")} download="koma-film.mp4">
+                Download film
+              </a>
             )}
-            <p className="mt-6 text-sm text-fog">
-              Made from one line: <span className="text-paper">“{shared.idea}”</span>
-            </p>
+            {shared.expires && <span className="text-fog">Save by {new Date(shared.expires).toLocaleDateString()}</span>}
           </div>
+          <p className="mt-4 text-fog">Original idea · {shared.idea}</p>
         </main>
       )}
     </>

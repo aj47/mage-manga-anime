@@ -1,17 +1,27 @@
 "use client";
 
 import { ArrowRight, ArrowUp, Check, Download, Link2, RotateCw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { animate, approveStoryboard, drawKey, drawPage, resume, writeScript } from "@/lib/client/actions";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  animate,
+  approveStoryboard,
+  drawKey,
+  drawPage,
+  resume,
+  writeScript,
+  reusableFrames,
+  runPage,
+} from "@/lib/client/actions";
 import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { shareLink } from "@/lib/client/share";
 import { currentVersion, patchProject } from "@/lib/client/store";
-import { DEFAULT_FILM_OPTIONS, GEMS } from "@/lib/film";
+import { DEFAULT_FILM_OPTIONS, GEMS, panelStarts } from "@/lib/film";
 import { getStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 import { CastEditor } from "./CastEditor";
 import { FilmScreen } from "./FilmScreen";
+import { usePlayback } from "./Playback";
 import { PageSheet } from "./PageSheet";
 import { StoryboardEditor } from "./StoryboardEditor";
 
@@ -43,17 +53,27 @@ function useTitleAlert(message: string | null) {
 export function Workspace({ project }: { project: Project }) {
   const [instruction, setInstruction] = useState("");
   const [target, setTarget] = useState<{ index: number; box: PanelBox } | null>(null);
+  const [manualLink, setManualLink] = useState<string>();
   const [copied, setCopied] = useState(false);
   const refineInput = useRef<HTMLInputElement>(null);
   useEffect(() => resume(project.id), [project.id]);
 
-  const { script } = project;
+  const [editing, setEditing] = useState(false);
   const version = currentVersion(project);
   const page = version?.status === "ready" ? version : undefined;
+  const script = page?.snapshot ?? project.script;
   const drawing = version?.status === "pending";
-  const previous = drawing ? [...project.versions].reverse().find((v) => v.status === "ready") : undefined;
+  const previous = drawing ? project.versions.find((v) => v.id === version.source) : undefined;
   const film = version && project.films[version.id];
   const options = project.filmOptions ?? DEFAULT_FILM_OPTIONS;
+  const take = film?.takes[film.chosen];
+  const starts = useMemo(
+    () => take?.starts ?? (film && take?.url ? panelStarts(film.plan, film.seconds, film.keyframes.length) : undefined),
+    [film, take],
+  );
+  const playback = usePlayback(take?.url, starts);
+  const playing = !!take?.url && !editing;
+  const needed = page ? reusableFrames(project, page, options).filter((k) => !k).length : 0;
   const name = slug(script?.title ?? "koma");
   const extension = page?.url?.match(/\.(png|jpe?g|webp)(\?|$)/i)?.[1] ?? "png";
   const firstDrawFailed = Boolean(project.error) && !version;
@@ -74,8 +94,10 @@ export function Workspace({ project }: { project: Project }) {
   );
 
   const refine = () => {
+    setManualLink(undefined);
+    setEditing(false);
     const text = instruction.trim();
-    if (!text || !page) return;
+    if (text.length < 2 || !page) return;
     setInstruction("");
     setTarget(null);
     if (!target) return void drawPage(project.id, text, text);
@@ -87,7 +109,8 @@ export function Workspace({ project }: { project: Project }) {
     <main
       // The page column is sized from the viewport height so the sheet and its controls fit one screen.
       style={{ "--sheet": "clamp(20rem, calc((100dvh - 17rem) * 2 / 3), 32rem)" } as React.CSSProperties}
-      className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-x-14 gap-y-7 px-5 pb-16 pt-2 sm:px-8 lg:grid-cols-[var(--sheet)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]"
+      data-follow={playing}
+      className="studio-grid mx-auto grid w-full max-w-7xl flex-1 content-start gap-x-14 gap-y-7 px-5 pb-16 pt-2 sm:px-8 lg:grid-cols-[var(--sheet)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]"
     >
       <header className="lg:col-start-2">
         <p className="text-sm font-medium uppercase tracking-[0.2em] text-seal">
@@ -100,152 +123,207 @@ export function Workspace({ project }: { project: Project }) {
         <p className="mt-4 max-w-2xl text-lg text-fog">{script?.logline ?? project.idea}</p>
       </header>
 
-      <section aria-label="Manga page" className="lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start">
-        <PageSheet
-          script={script}
-          version={version}
-          previousUrl={previous?.url}
-          since={version?.createdAt ?? project.createdAt}
-          review={reviewing}
-          error={firstDrawFailed ? project.error : undefined}
-          onRetry={() => (script ? void drawPage(project.id, "First draft") : void writeScript(project.id))}
-          target={target?.index}
-          onTarget={(next) => {
-            setTarget(next);
-            if (next) refineInput.current?.focus();
-          }}
-        />
-
-        {project.error && !firstDrawFailed && (
-          <p className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-seal/40 bg-seal/10 px-3.5 py-2.5 text-sm">
-            {project.error}
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={() => patchProject(project.id, (p) => ({ ...p, error: undefined }))}
-            >
-              <X className="size-4 text-fog" />
+      <section
+        aria-label="Manga page"
+        className="lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start"
+      >
+        <div className="studio-paper">
+          <PageSheet
+            script={script}
+            version={version}
+            previousUrl={previous?.url}
+            since={version?.createdAt ?? project.createdAt}
+            review={reviewing}
+            error={firstDrawFailed ? project.error : undefined}
+            onRetry={() => (script ? void drawPage(project.id, "First draft") : void writeScript(project.id))}
+            playback={playing ? { active: playback.active, seek: playback.seek, count: starts?.length } : undefined}
+            target={target?.index}
+            onTarget={(next) => {
+              setTarget(next);
+              if (next) refineInput.current?.focus();
+            }}
+          />
+        </div>
+        <div className="studio-tools">
+          {version?.interrupted && (
+            <button className="mt-3 text-sm text-orange-300" onClick={() => void runPage(project.id, version)}>
+              {version.interrupted} Resume →
             </button>
-          </p>
-        )}
-
-        {reviewing ? (
-          <p className="mt-4 text-sm text-fog">
-            This is the storyboard. Change the cast and any panel on the right, then draw the page.
-          </p>
-        ) : (
-          <>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                refine();
-              }}
-              className="mt-4 flex items-center gap-2 rounded-full border border-ash bg-coal py-1.5 pl-2 pr-1.5 transition focus-within:border-fog"
-            >
-              {target && (
-                <button
-                  type="button"
-                  title="Apply to the whole page instead"
-                  onClick={() => setTarget(null)}
-                  className="flex shrink-0 items-center gap-1 rounded-full bg-seal py-1 pl-2.5 pr-1.5 text-xs font-medium text-white"
-                >
-                  Panel {target.index + 1}
-                  <X className="size-3.5" />
-                </button>
-              )}
-              <input
-                ref={refineInput}
-                value={instruction}
-                onChange={(event) => setInstruction(event.target.value)}
-                disabled={!page}
-                maxLength={400}
-                placeholder={target ? `Change panel ${target.index + 1}` : "Describe a change, or click a panel"}
-                aria-label="Describe a change to the page"
-                className="min-w-0 flex-1 bg-transparent py-1.5 pl-3 outline-none placeholder:text-fog/60 disabled:opacity-50"
-              />
+          )}
+          {take?.url && (
+            <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+              <span className="text-fog">{playing ? "Tap a panel to play" : "Select a panel to change"}</span>
               <button
-                type="submit"
-                disabled={!page || !instruction.trim()}
-                aria-label="Apply change"
-                title={`Redraws the page with your change, about ${GEMS.edit} gems`}
-                className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
+                className="underline"
+                onClick={() => {
+                  setEditing(!editing);
+                  setTarget(null);
+                  playback.video.current?.pause();
+                }}
               >
-                <ArrowUp className="size-4" />
+                {playing ? "Edit panels" : "Follow film"}
               </button>
-            </form>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            </div>
+          )}
+          {page?.warning && <p className="mt-3 text-sm text-orange-300">{page.warning}</p>}
+          {project.error && !firstDrawFailed && (
+            <p className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-seal/40 bg-seal/10 px-3.5 py-2.5 text-sm">
+              {project.error}
               <button
                 type="button"
-                disabled={!page}
-                title={`A fresh drawing from the storyboard, about ${GEMS.page} gems`}
-                onClick={() => void drawPage(project.id, stale ? "Redraw from storyboard" : "Redraw")}
-                className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition disabled:opacity-40 ${
-                  stale ? "border-seal bg-seal text-white" : "border-ash enabled:hover:border-fog"
-                }`}
+                aria-label="Dismiss"
+                onClick={() => patchProject(project.id, (p) => ({ ...p, error: undefined }))}
               >
-                <RotateCw className="size-4" />
-                {stale ? "Redraw with your changes" : "Redraw"}
+                <X className="size-4 text-fog" />
               </button>
-              {page?.url && (
-                <a
-                  href={downloadUrl(page.url, `${name}-page.${extension}`)}
-                  download={`${name}-page.${extension}`}
-                  className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
-                >
-                  <Download className="size-4" />
-                  Download page
-                </a>
-              )}
-              {page?.url && (
-                <button
-                  type="button"
-                  title="Copy a link that shows this page and its film"
-                  onClick={async () => {
-                    const link = await shareLink(project);
-                    if (!link) return;
-                    await navigator.clipboard.writeText(link);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  }}
-                  className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
-                >
-                  {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
-                  {copied ? "Link copied" : "Share"}
-                </button>
-              )}
-            </div>
-          </>
-        )}
+            </p>
+          )}
 
-        {project.versions.length > 1 && (
-          <ol aria-label="Versions" className="mt-5 flex gap-2.5 overflow-x-auto pb-1">
-            {project.versions.map((v, index) => (
-              <li key={v.id}>
+          {reviewing ? (
+            <p className="mt-4 text-sm text-fog">
+              This is the storyboard. Change the cast and any panel on the right, then draw the page.
+            </p>
+          ) : (
+            <>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  refine();
+                }}
+                className="mt-4 flex items-center gap-2 rounded-full border border-ash bg-coal py-1.5 pl-2 pr-1.5 transition focus-within:border-fog"
+              >
+                {target && (
+                  <button
+                    type="button"
+                    title="Apply to the whole page instead"
+                    onClick={() => setTarget(null)}
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-seal py-1 pl-2.5 pr-1.5 text-xs font-medium text-white"
+                  >
+                    Panel {target.index + 1}
+                    <X className="size-3.5" />
+                  </button>
+                )}
+                <input
+                  ref={refineInput}
+                  value={instruction}
+                  onChange={(event) => setInstruction(event.target.value)}
+                  disabled={!page}
+                  maxLength={400}
+                  onFocus={() => {
+                    if (take?.url) setEditing(true);
+                  }}
+                  placeholder={target ? `Change panel ${target.index + 1}` : "Describe a change, or click a panel"}
+                  aria-label="Describe a change to the page"
+                  className="min-w-0 flex-1 bg-transparent py-1.5 pl-3 outline-none placeholder:text-fog/60 disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={!page || instruction.trim().length < 2}
+                  aria-label="Apply change"
+                  title={`Redraws the page with your change, about ${GEMS.edit} gems`}
+                  className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
+                >
+                  <ArrowUp className="size-4" />
+                </button>
+              </form>
+
+              {page && (
+                <p className="mt-1.5 text-xs text-fog">
+                  Edit · {GEMS.edit} gems　 Redraw · {GEMS.page} gems
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  title={v.note}
-                  aria-label={`Version ${index + 1}: ${v.note}`}
-                  aria-current={v.id === version?.id}
-                  onClick={() => {
-                    setTarget(null);
-                    patchProject(project.id, (p) => ({ ...p, currentVersionId: v.id }));
-                  }}
-                  className={`tone relative block aspect-[2/3] w-12 overflow-hidden rounded-sm bg-paper outline-2 outline-offset-2 transition ${
-                    v.id === version?.id ? "outline-seal" : "opacity-60 outline-transparent hover:opacity-100"
+                  disabled={!page}
+                  title={`A fresh drawing from the storyboard, about ${GEMS.page} gems`}
+                  onClick={() => void drawPage(project.id, stale ? "Redraw from storyboard" : "Redraw")}
+                  className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition disabled:opacity-40 ${
+                    stale ? "border-seal bg-seal text-white" : "border-ash enabled:hover:border-fog"
                   }`}
                 >
-                  {v.url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={v.url} alt="" className="size-full object-cover" />
-                  ) : (
-                    <span className="inking absolute inset-0" />
-                  )}
+                  <RotateCw className="size-4" />
+                  {stale ? "Redraw with your changes" : "Redraw"}
                 </button>
-              </li>
-            ))}
-          </ol>
-        )}
+                {page?.url && (
+                  <a
+                    href={downloadUrl(page.url, `${name}-page.${extension}`)}
+                    download={`${name}-page.${extension}`}
+                    className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+                  >
+                    <Download className="size-4" />
+                    Download page
+                  </a>
+                )}
+                {page?.url && (
+                  <button
+                    type="button"
+                    title="Public link includes the original idea, page and selected film. Expires in 30 days."
+                    onClick={async () => {
+                      const link = await shareLink(project);
+                      if (!link) return;
+                      try {
+                        await navigator.clipboard.writeText(link);
+                        setManualLink(undefined);
+                      } catch {
+                        setManualLink(link);
+                        return;
+                      }
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                    className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+                  >
+                    {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
+                    {copied ? "Link copied" : "Share"}
+                  </button>
+                )}
+              </div>
+              {manualLink && (
+                <input
+                  readOnly
+                  aria-label="Copy this link"
+                  value={manualLink}
+                  className="mt-2 w-full text-sm"
+                  onFocus={(e) => e.target.select()}
+                />
+              )}
+              {page && <p className="mt-2 text-xs text-fog">Share includes your idea and results · Save within 30 days.</p>}
+            </>
+          )}
+
+          {project.versions.length > 1 && (
+            <ol aria-label="Versions" className="mt-5 flex gap-2.5 overflow-x-auto pb-1">
+              {project.versions.map((v, index) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    title={v.note}
+                    aria-label={`Version ${index + 1}: ${v.note}`}
+                    aria-current={v.id === version?.id}
+                    onClick={() => {
+                      setTarget(null);
+                      setEditing(false);
+                      setInstruction("");
+                      setManualLink(undefined);
+                      patchProject(project.id, (p) => ({ ...p, currentVersionId: v.id }));
+                    }}
+                    className={`tone relative block aspect-[2/3] w-12 overflow-hidden rounded-sm bg-paper outline-2 outline-offset-2 transition ${
+                      v.id === version?.id ? "outline-seal" : "opacity-60 outline-transparent hover:opacity-100"
+                    }`}
+                  >
+                    {v.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={v.url} alt="" className="size-full object-cover" />
+                    ) : (
+                      <span className="inking absolute inset-0" />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       </section>
 
       {reviewing ? (
@@ -275,6 +353,17 @@ export function Workspace({ project }: { project: Project }) {
       ) : (
         <section aria-label="Anime film" className="lg:col-start-2">
           <FilmScreen
+            key={version?.id}
+            playback={playback}
+            script={script}
+            edit={page?.instruction}
+            warning={
+              page?.warning ??
+              (page && !page.snapshot
+                ? "This older page has no saved storyboard. Check the plan against the drawing."
+                : undefined)
+            }
+            needed={needed}
             projectId={project.id}
             versionId={version?.id}
             pageUrl={page?.url}
@@ -283,10 +372,16 @@ export function Workspace({ project }: { project: Project }) {
             shots={script?.panels.length ?? 0}
             fileName={`${name}-film.mp4`}
             onOptions={(next) => patchProject(project.id, (p) => ({ ...p, filmOptions: next }))}
-            onAnimate={(review) => void animate(project.id, options, review)}
+            onAnimate={(review) => {
+              setEditing(false);
+              setTarget(null);
+              void animate(project.id, options, review);
+            }}
             onChoose={(chosen) =>
               patchProject(project.id, (p) =>
-                version && p.films[version.id] ? { ...p, films: { ...p.films, [version.id]: { ...p.films[version.id], chosen } } } : p,
+                version && p.films[version.id]
+                  ? { ...p, films: { ...p.films, [version.id]: { ...p.films[version.id], chosen } } }
+                  : p,
               )
             }
           />
@@ -298,7 +393,26 @@ export function Workspace({ project }: { project: Project }) {
                 <span className="hidden group-open:inline">−</span>
               </summary>
               <p className="mt-3 text-sm text-fog">
-                Edit anything here, then redraw the page to see it. The film follows the page.
+                The storyboard is a separate draft. Redrawing uses this draft. Animation uses the selected page.
+                {page?.snapshot && (
+                  <button
+                    type="button"
+                    className="ml-2 underline"
+                    onClick={() => {
+                      if (!confirm("Replace the working storyboard and cast with this page’s saved version?")) return;
+                      patchProject(project.id, (p) => ({
+                        ...p,
+                        script: page.snapshot,
+                        sheets: page.snapshot!.characters.map((c) => {
+                          const ref = page.references?.find((r) => r.name === c.name);
+                          return ref ? { url: ref.url, status: "ready" as const, requestId: "" } : null;
+                        }),
+                      }));
+                    }}
+                  >
+                    Load this page’s storyboard
+                  </button>
+                )}
               </p>
               <div className="mt-4">
                 <CastEditor project={project} />

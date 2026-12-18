@@ -42,6 +42,8 @@ export function AccessDialog() {
           Every generation on this demo spends real credits, so it needs the code you were sent.
         </p>
         <input
+          type="password"
+          autoComplete="off"
           autoFocus
           value={code}
           onChange={(event) => setCode(event.target.value)}
