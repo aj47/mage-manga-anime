@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fixture from "../bakeoff/script.json";
-import { recap, savedCharacters, seriesPages } from "../lib/series";
+import { characterKey, recap, savedCharacters, seriesPages } from "../lib/series";
 import type { Project, Script } from "../lib/types";
 
 const script = fixture.script as Script;
@@ -56,6 +56,11 @@ test("only characters with a finished design sheet are offered again, once each,
   assert.equal(saved[1].name, cast[0].name);
   assert.equal(saved[1].look, cast[0].look);
   assert.equal(saved[1].requestId, "r-new");
+  // A character deleted from the first screen is no longer offered, from any scene it is in.
+  assert.deepEqual(
+    savedCharacters(projects, 8, [characterKey(cast[0])]).map((c) => c.url),
+    ["other"],
+  );
 });
 
 test("a continued page tells the director the story so far and keeps a carried voice", async (t) => {

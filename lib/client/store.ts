@@ -12,6 +12,8 @@ const KEY = "koma.v2";
 interface State {
   projects: Project[];
   activeId: string | null;
+  /** Saved characters the user removed from the first screen, by `characterKey`. Their scenes are kept. */
+  forgotten?: string[];
   unsaved?: boolean;
 }
 
@@ -69,7 +71,13 @@ export function openProject(id: string | null) {
 
 export function removeProject(id: string) {
   const s = read();
-  write({ projects: s.projects.filter((p) => p.id !== id), activeId: s.activeId === id ? null : s.activeId });
+  write({ ...s, projects: s.projects.filter((p) => p.id !== id), activeId: s.activeId === id ? null : s.activeId });
+}
+
+/** Stops offering a saved character on the first screen. The scenes they are in are untouched. */
+export function forgetCharacter(key: string) {
+  const s = read();
+  write({ ...s, forgotten: [...new Set([...(s.forgotten ?? []), key])] });
 }
 
 export function patchProject(id: string, change: (project: Project) => Project) {

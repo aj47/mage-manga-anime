@@ -46,18 +46,22 @@ export interface SavedCharacter extends Character {
   url: string;
 }
 
+/** What makes two saved characters the same one: the name and what is drawn. */
+export const characterKey = (character: Character) => character.name.trim().toLowerCase() + "|" + appearance(character).toLowerCase();
+
 /**
  * Characters from earlier scenes that have a design sheet, newest first, one per name and
  * look. The sheet is what keeps a character on-model, so only those are offered for reuse.
+ * `forgotten` holds the keys of characters the user no longer wants offered.
  */
-export function savedCharacters(projects: Project[], limit = 8): SavedCharacter[] {
-  const seen = new Set<string>();
+export function savedCharacters(projects: Project[], limit = 8, forgotten: string[] = []): SavedCharacter[] {
+  const seen = new Set<string>(forgotten);
   const found: SavedCharacter[] = [];
   for (const project of [...projects].sort((a, b) => b.createdAt - a.createdAt)) {
     if (project.example) continue;
     project.script?.characters.forEach((character, index) => {
       const sheet = project.sheets?.[index];
-      const key = character.name.trim().toLowerCase() + "|" + appearance(character).toLowerCase();
+      const key = characterKey(character);
       if (sheet?.status !== "ready" || !sheet.url || seen.has(key)) return;
       seen.add(key);
       found.push({ ...character, requestId: sheet.requestId, url: sheet.url });

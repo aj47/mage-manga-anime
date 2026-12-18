@@ -11,9 +11,9 @@ import { fileToDataUrl } from "@/lib/client/image";
 import { outcomes } from "@/lib/outcomes";
 import { appearance } from "@/lib/cast";
 import { GEMS } from "@/lib/film";
-import { openProject, removeProject } from "@/lib/client/store";
+import { forgetCharacter, openProject, removeProject, useStore } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
-import { IDEA_MAX, MAX_PAGES, savedCharacters } from "@/lib/series";
+import { characterKey, IDEA_MAX, MAX_PAGES, savedCharacters } from "@/lib/series";
 import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
@@ -50,7 +50,8 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
   const example = GALLERY[choice];
   const stats = outcomes(recents);
   // Characters from earlier scenes that have a design sheet can be cast again as they are.
-  const saved = savedCharacters(recents).filter((c) => !cast.some((m) => isSaved(m) && m.url === c.url));
+  const { forgotten } = useStore();
+  const saved = savedCharacters(recents, 8, forgotten).filter((c) => !cast.some((m) => isSaved(m) && m.url === c.url));
   const sheets = cast.filter(wantsSheet).length;
   const ready = !preview && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
   const pageGems = style === "custom" ? GEMS.edit : GEMS.page;
@@ -220,17 +221,27 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
               <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2 text-xs text-fog">
                 <span>From your scenes</span>
                 {saved.map((character) => (
-                  <button
-                    key={character.url}
-                    type="button"
-                    title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${appearance(character)}`}
-                    onClick={() => setCast((list) => (list.length < 3 ? [...list, character] : list))}
-                    className="flex items-center gap-1.5 rounded-full border border-ash py-0.5 pl-0.5 pr-2 text-paper/90 transition hover:border-fog"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={character.url} alt="" className="size-6 rounded-full object-cover" />
-                    {character.name}
-                  </button>
+                  <span key={character.url} className="flex items-center rounded-full border border-ash text-paper/90 transition hover:border-fog">
+                    <button
+                      type="button"
+                      title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${appearance(character)}`}
+                      onClick={() => setCast((list) => (list.length < 3 ? [...list, character] : list))}
+                      className="flex items-center gap-1.5 py-0.5 pl-0.5 pr-1"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={character.url} alt="" className="size-6 rounded-full object-cover" />
+                      {character.name}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${character.name} from your characters`}
+                      title="Delete this character from the list. The scenes they are in are kept."
+                      onClick={() => forgetCharacter(characterKey(character))}
+                      className="py-1 pl-0.5 pr-2 text-fog transition hover:text-paper"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
                 ))}
               </div>
             )}
