@@ -1,6 +1,6 @@
 "use client";
 
-import { draftOptions, filmSeconds, panelStarts, type FilmOptions, type Plan } from "../film";
+import { draftOptions, estimateFilm, filmSeconds, isDraft, panelStarts, type FilmOptions, type Plan } from "../film";
 import { exampleProject } from "../examples";
 import { appearance, drawnFields, tidy } from "../cast";
 import { recap, seriesPages, sharedSheets, type SavedCharacter } from "../series";
@@ -772,6 +772,43 @@ export async function animate(
     films: { ...project.films, [v.id]: film },
   }));
   await produceFilm(id, v.id);
+}
+
+/**
+ * The pages of a story that a whole-story run would animate: drawn, with nothing being made,
+ * and without a film yet. A final run also takes the pages that only have a draft.
+ */
+export function pagesToAnimate(pages: Project[], draft = false) {
+  return pages.filter((p) => {
+    const v = currentVersion(p);
+    if (p.example || v?.status !== "ready" || !v.url) return false;
+    const film = p.films[v.id];
+    if (!film) return true;
+    return !draft && film.status === "ready" && !film.repaint && isDraft(film.options);
+  });
+}
+
+/** What animating those pages would cost, with the frames each page can reuse left out. */
+export function storyFilmCost(pages: Project[], options: FilmOptions, draft = false) {
+  const chosen = draft ? draftOptions(options) : options;
+  return pagesToAnimate(pages, draft).reduce((sum, p) => {
+    const v = currentVersion(p)!;
+    const frames = reusableFrames(p, v, chosen);
+    return sum + estimateFilm(chosen, frames.length, frames.filter((k) => !k).length);
+  }, 0);
+}
+
+/**
+ * Animates every page of a story that has no film yet, with one set of options. Each page
+ * still gets its own film, made the same way as from its own screen. Two pages are worked on
+ * at a time, which keeps a long story inside Mage's limit on jobs in flight.
+ */
+export async function animateStory(pages: Project[], options: FilmOptions, draft = false) {
+  const queue = pagesToAnimate(pages, draft).map((p) => p.id);
+  const worker = async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) await animate(id, options, false, { draft });
+  };
+  await Promise.all([worker(), worker()]);
 }
 
 function inputs(id: string, vid: string) {

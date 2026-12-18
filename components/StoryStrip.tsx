@@ -3,9 +3,9 @@
 import { BookOpen, ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { approveStoryboard } from "@/lib/client/actions";
+import { animateStory, approveStoryboard, pagesToAnimate, storyFilmCost } from "@/lib/client/actions";
 import { currentVersion, openProject } from "@/lib/client/store";
-import { GEMS } from "@/lib/film";
+import { DEFAULT_FILM_OPTIONS, GEMS, gems, isDraft } from "@/lib/film";
 import type { Project } from "@/lib/types";
 
 const drawnPage = (project: Project) => [...project.versions].reverse().find((v) => v.url)?.url;
@@ -21,7 +21,12 @@ function stateOf(project: Project) {
   if (project.error && !project.script) return "Could not be written";
   if (!project.script) return "Writing";
   if (project.versions.some((v) => v.status === "pending")) return "Drawing";
-  if (drawnPage(project)) return filmOf(project) ? "Film ready" : "Drawn";
+  const version = currentVersion(project);
+  const film = version && project.films[version.id];
+  if (film?.status === "pending" || film?.repaint) return "Animating";
+  if (film?.status === "review") return "Shots to review";
+  if (film?.status === "failed" || film?.status === "paused") return "Film needs attention";
+  if (drawnPage(project)) return filmOf(project) ? (film && isDraft(film.options) ? "Draft film" : "Film ready") : "Drawn";
   if (project.sheets?.some((sheet) => sheet?.status === "pending")) return "Designing the cast";
   return "Storyboard";
 }
@@ -39,6 +44,16 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   // Pages waiting on their storyboard can be drawn together once the cast is settled.
   const waiting = pages.filter((p) => p.review && p.script && !p.versions.length);
   const designing = pages.some((p) => p.sheets?.some((sheet) => sheet?.status === "pending"));
+  // The whole story is animated with the options chosen on the page that is open.
+  const options = pages.find((p) => p.id === current)?.filmOptions ?? DEFAULT_FILM_OPTIONS;
+  const final = pagesToAnimate(pages);
+  const drafts = isDraft(options) ? [] : pagesToAnimate(pages, true);
+  const animateAll = (draft: boolean) => {
+    const list = draft ? drafts : final;
+    const cost = gems(storyFilmCost(pages, options, draft));
+    const ask = `${draft ? "Draft" : "Animate"} ${list.length} page${list.length === 1 ? "" : "s"} for about ${cost} gems? Each page gets its own film, about 5 to 9 minutes each, two at a time.`;
+    if (confirm(ask)) void animateStory(pages, options, draft);
+  };
 
   return (
     <nav aria-label="Pages of this story" className="mt-3">
@@ -93,6 +108,26 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
             className="flex items-center gap-1.5 rounded-full border border-ash px-3 py-1.5 transition hover:border-fog"
           >
             <Play className="size-3.5" /> Watch the story
+          </button>
+        )}
+        {drawn.length > 1 && final.length > 0 && (
+          <button
+            type="button"
+            title="Animates every drawn page that has no film yet, with the film options of the page that is open. Each page gets its own film."
+            onClick={() => animateAll(false)}
+            className="flex items-center gap-1.5 rounded-full bg-seal px-3 py-1.5 font-semibold text-ink transition hover:brightness-110"
+          >
+            <Play className="size-3.5" fill="currentColor" /> Animate the story · ~{gems(storyFilmCost(pages, options))} gems
+          </button>
+        )}
+        {drawn.length > 1 && drafts.length > 0 && (
+          <button
+            type="button"
+            title="Cherry 2 at 480p for every page without a film. Check the staging, the cuts and the dialogue of the whole story before paying for the final."
+            onClick={() => animateAll(true)}
+            className="rounded-full border border-ash px-3 py-1.5 transition hover:border-fog"
+          >
+            Draft the story · ~{gems(storyFilmCost(pages, options, true))} gems
           </button>
         )}
         {waiting.length > 1 && (

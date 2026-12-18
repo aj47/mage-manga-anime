@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fixture from "../bakeoff/script.json";
 import { appearance, drawn, fill, tidy } from "../lib/cast";
+import { animateStory, pagesToAnimate, storyFilmCost } from "../lib/client/actions";
+import { DEFAULT_FILM_OPTIONS, draftOptions, estimateFilm } from "../lib/film";
+import { planFromScript } from "../lib/prompts";
 import { drawKey, keepsFace, removePage, reviseStoryboard, revisePage, startProject, suggestNext, undoRewrite, wantsSheet } from "../lib/client/actions";
 import { addProject, getProject, getProjects, patchProject } from "../lib/client/store";
 import { keyframePrompt, pagePrompt, sheetPrompt } from "../lib/prompts";
@@ -362,4 +365,81 @@ test("a note on the storyboard rewrites it for free and can be undone; a page ca
   assert.equal(getProject("s2"), undefined);
   assert.deepEqual(seriesPages(getProjects(), "st").map((p) => [p.id, p.series!.page]), [["s1", 1], ["s3", 2]]);
   assert.deepEqual(getProject("s3")!.story!.beats, ["one", "three"]);
+});
+
+test("a whole story is animated in one go: every drawn page without a film, each as its own film", async (t) => {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem: () => {} } });
+  Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+  Object.defineProperty(globalThis, "location", { value: { origin: "http://localhost" }, configurable: true });
+  t.mock.method(globalThis, "setTimeout", (fn: () => void) => queueMicrotask(fn));
+  const plan = { ...planFromScript(script, "English"), concerns: [] };
+  const videos: { model: string; resolution: string }[] = [];
+  let seq = 0;
+  let running = 0;
+  let most = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (url.startsWith("/api/jobs/")) {
+      if (url.includes("video")) running--;
+      return Response.json({ status: "completed", gems: 76, url: "https://cdn.mage.space/" + url.split("/").at(-1) });
+    }
+    if (url === "/api/plan") return Response.json({ plan });
+    if (url === "/api/check") return Response.json({ visual: "unavailable", dialogue: "unavailable", issues: [], missing: [] });
+    if (url.startsWith("/api/download")) return new Response(null, { status: 404 });
+    if (url === "/api/video") {
+      videos.push(body.options);
+      most = Math.max(most, ++running);
+      return Response.json({ requestId: "video-" + ++seq });
+    }
+    assert.equal(url, "/api/keyframes");
+    return Response.json({ requestId: "frame-" + ++seq });
+  });
+  const drawn = (n: number, extra: Partial<Project> = {}): Project => ({
+    id: "a" + n,
+    idea: "x",
+    style: "shonen",
+    script,
+    series: { id: "anim", page: n },
+    currentVersionId: "v",
+    versions: [{ id: "v", note: "First draft", requestId: "p", status: "ready", url: "https://cdn.mage.space/page" + n + ".jpg", snapshot: script, createdAt: 1 }],
+    films: {},
+    createdAt: n,
+    ...extra,
+  });
+  const film = (options = DEFAULT_FILM_OPTIONS) => ({
+    options,
+    review: false,
+    keyframes: script.panels.map((_, i) => ({ requestId: "k" + i, url: "https://cdn.mage.space/k" + i })),
+    plan,
+    seconds: 15,
+    takes: [{ requestId: "t", status: "ready" as const, url: "https://cdn.mage.space/film.mp4" }],
+    chosen: 0,
+    status: "ready" as const,
+    createdAt: 1,
+  });
+  const pages = [
+    drawn(1),
+    drawn(2),
+    drawn(3, { films: { v: film() } }),
+    drawn(4, { films: { v: film(draftOptions(DEFAULT_FILM_OPTIONS)) } }),
+    drawn(5, { versions: [], currentVersionId: undefined, review: true }),
+  ];
+  pages.forEach((p) => addProject(p));
+  // A final run takes the pages with no film and the one that only has a draft. A draft run
+  // leaves the drafted page alone. A finished film and a storyboard are never touched.
+  assert.deepEqual(pagesToAnimate(pages).map((p) => p.id), ["a1", "a2", "a4"]);
+  assert.deepEqual(pagesToAnimate(pages, true).map((p) => p.id), ["a1", "a2"]);
+  const shots = script.panels.length;
+  // The drafted page already has its frames, so only its render is paid for.
+  assert.equal(storyFilmCost(pages, DEFAULT_FILM_OPTIONS), 2 * estimateFilm(DEFAULT_FILM_OPTIONS, shots, shots) + estimateFilm(DEFAULT_FILM_OPTIONS, shots, 0));
+  assert.equal(storyFilmCost(pages, DEFAULT_FILM_OPTIONS, true), 2 * estimateFilm(draftOptions(DEFAULT_FILM_OPTIONS), shots, shots));
+
+  await animateStory(pages, DEFAULT_FILM_OPTIONS, true);
+  for (let i = 0; i < 200; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(videos.length, 2);
+  assert.ok(videos.every((v) => v.model === draftOptions(DEFAULT_FILM_OPTIONS).model && v.resolution === "480p"));
+  assert.ok(most <= 2);
+  for (const id of ["a1", "a2"]) assert.equal(getProject(id)!.films.v.takes[0]?.status, "ready");
+  assert.equal(getProject("a3")!.films.v.options.resolution, "1080p");
+  assert.equal(getProject("a5")!.films.v, undefined);
 });
