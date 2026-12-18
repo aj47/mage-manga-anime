@@ -268,38 +268,40 @@ export function FilmScreen({
           </button>
         </div>
       ) : (
-        <div className="relative grid min-h-56 place-items-center overflow-hidden rounded-xl border border-ash bg-coal p-5 text-center sm:aspect-video">
+        // Before there is a film, this is a bar, not a screen: the cast and storyboard under it
+        // are what the user is working on, and a film-sized empty frame would push them away.
+        <div className="relative overflow-hidden rounded-xl border border-ash bg-coal p-4">
           {pageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={pageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-15 blur-[4px]" />
           )}
-          <div className="relative">
+          <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3">
             <button
               onClick={() => onAnimate(false)}
               disabled={!pageUrl}
-              className="mx-auto flex items-center gap-2 rounded-full bg-seal px-5 py-3 font-semibold text-ink transition hover:brightness-110 disabled:bg-ash disabled:text-fog"
+              className="flex shrink-0 items-center gap-2 rounded-full bg-seal px-5 py-2.5 font-semibold text-ink transition hover:brightness-110 disabled:bg-ash disabled:text-fog"
             >
               <Play size={18} fill="currentColor" /> Animate this page
             </button>
-            <p className="mt-3 text-sm text-paper/85">
+            <p className="min-w-0 flex-1 basis-52 text-sm text-paper/85">
               {pageUrl
                 ? filmSeconds(shots, options.model) + "s with sound · ~" + gems(cost) + " gems · usually 5–9 min"
                 : "Your finished page will become the film."}
             </p>
             {pageUrl && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2">
                 {draftCost > 0 && (
                   <button
                     onClick={() => onAnimate(false, { draft: true })}
                     title="Cherry 2 at 480p. Check the staging, the cuts and the dialogue before paying for the final."
-                    className="rounded-full border border-fog/50 px-4 py-2 text-sm hover:border-paper"
+                    className="rounded-full border border-fog/50 px-3.5 py-1.5 text-sm hover:border-paper"
                   >
                     Draft first · ~{gems(draftCost)} gems
                   </button>
                 )}
                 <button
                   onClick={() => onAnimate(true)}
-                  className="rounded-full border border-fog/50 px-4 py-2 text-sm hover:border-paper"
+                  className="rounded-full border border-fog/50 px-3.5 py-1.5 text-sm hover:border-paper"
                 >
                   Review shots first · {needed * GEMS.keyframe} gems
                 </button>
