@@ -1,10 +1,11 @@
 import fixture from "../bakeoff/script.json";
 import { z } from "zod";
+import { appearance, fill, tidy } from "./cast";
 import { words, type Speech } from "./lines";
 import { PlanSchema, type Plan } from "./film";
 import { planFromScript } from "./prompts";
 import { CustomStyleSchema, getStyle, type CustomStyle, type StyleInput } from "./styles";
-import { ScriptSchema, type Script } from "./types";
+import { ScriptSchema, type Character, type Script } from "./types";
 
 /**
  * The director is the only text model in the app. Mage's API has image, video and audio
@@ -51,7 +52,7 @@ Return only a JSON object, no markdown fence, with this shape:
   "logline": string,          // one sentence
   "setting": string,          // place, time of day, weather, mood, in one or two sentences
   "characters": [             // 1 to 3 characters
-    { "name": string, "look": string, "voice": string }
+    { "name": string, "look": string, "outfit": string, "role": string, "personality": string, "voice": string }
   ],
   "panels": [                 // 4 to 6 panels, 5 unless the idea needs otherwise
     {
@@ -67,11 +68,14 @@ Return only a JSON object, no markdown fence, with this shape:
 Rules:
 - The page tells one small complete beat: set-up, turn, pay-off. The last panel is the strongest image.
 - Vary the framing from panel to panel. Open wide, use at least one close-up.
-- Each character's "look" is a fixed, specific visual description that an artist can redraw identically: apparent age, build, hair style and colour, eyes, outfit, one distinguishing feature. Name colours even though the page may be black and white, because the anime is in colour.
+- Each character's "look" is their body and face, fixed and specific enough that an artist can redraw them identically: apparent age, build, hair style and colour, eyes, skin, one distinguishing feature. Name colours even though the page may be black and white, because the anime is in colour.
+- Each character's "outfit" is what they wear and carry, with its colours.
+- Each character's "role" says who they are in this story and what they want. Their "personality" says how they act and talk, and it shows in their dialogue, expressions and body language.
 - Each character's "voice" is how they sound in the anime, at most 10 words: apparent age, pitch, texture and pace, such as "teenage girl, bright and quick, a little breathless".
 - Refer to characters by name in descriptions. Do not use real people, existing franchises or their characters.
 - Use at most one bubble per panel. Dialogue is sparse: at most 9 words a bubble and at most 30 words on the whole page. Many panels have none.
-- Be economical, because every word is drawn or animated: "look" at most 45 words, "description" at most 45 words, "motion" at most 22 words, "setting" at most 30 words.
+- Be economical, because every word is drawn or animated: "look" at most 30 words, "outfit" at most 20 words, "role" at most 14 words, "personality" at most 10 words, "description" at most 45 words, "motion" at most 22 words, "setting" at most 30 words.
+- The idea may be one line or a long, detailed brief. A detailed idea is followed, not paraphrased: keep its events in their order, its names, the looks it describes and the dialogue it gives, shortened only as far as the limits above need. Leave out what cannot fit on one page rather than cramming it in.
 - Write everything in English.`;
 
 function parseJson(text: string) {
@@ -81,29 +85,70 @@ function parseJson(text: string) {
   return JSON.parse(text.slice(start, end + 1));
 }
 
+/** A page of a story planned ahead: the user's own telling, every page's beat, and which page this is. */
+export interface StoryPlan {
+  idea: string;
+  beats: string[];
+  page: number;
+}
+
+/** Cuts a model's reply down to what a character may hold, so one long field never fails the whole script. */
+/** The same for a reply that holds the script under "script". */
+function withCast(text: string) {
+  const reply = parseJson(text);
+  return reply && typeof reply === "object" && "script" in reply ? { ...reply, script: castFrom(reply.script) } : reply;
+}
+
+function castFrom(reply: unknown) {
+  if (!reply || typeof reply !== "object" || !Array.isArray((reply as { characters?: unknown }).characters)) return reply;
+  const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined);
+  const characters = (reply as { characters: Record<string, unknown>[] }).characters.slice(0, 4).map((c) =>
+    tidy({
+      name: text(c?.name, 40) ?? "",
+      look: text(c?.look, 800) ?? "",
+      outfit: text(c?.outfit, 400),
+      role: text(c?.role, 200),
+      personality: text(c?.personality, 200),
+      voice: text(c?.voice, 160),
+    }),
+  );
+  return { ...reply, characters };
+}
+
 /**
- * `cast` holds characters the user supplied; they lead the cast list exactly as given, and
- * keep a voice they already have. `previous` is the story so far, for a page that continues it.
+ * `cast` holds characters the user supplied; they lead the cast list with everything the
+ * user wrote kept word for word, and the director fills in what was left empty. `previous`
+ * is the story so far, for a page that continues it. `plan` places the page in a story that
+ * was planned ahead.
  */
 export async function writeScript(
   idea: string,
   styleId: StyleInput,
-  cast: { name: string; look: string; voice?: string }[] = [],
+  cast: Character[] = [],
   previous?: string,
+  plan?: StoryPlan,
 ): Promise<Script> {
   if (process.env.MAGE_MOCK === "1") {
     const script = ScriptSchema.parse(fixture.script);
-    return { ...script, characters: [...cast, ...script.characters].slice(0, 4) };
+    const lead = cast.map((given, i) => fill(given, { ...script.characters[i % script.characters.length], name: given.name }));
+    return {
+      ...script,
+      title: plan ? `${script.title} ${plan.page}` : script.title,
+      characters: [...lead, ...script.characters.filter((c) => !cast.some((given) => given.name === c.name))].slice(0, 4),
+    };
   }
   const style = getStyle(styleId);
-  const looks = cast.map(({ name, look }) => ({ name, look }));
+  const known = cast.map(({ name, look, outfit, height, role, personality }) => tidy({ name, look, outfit, height, role, personality }));
   const given = cast.length
-    ? `\nThe user designed these characters. Build the story around them. They must be the first entries of "characters", in this order, with these exact names and looks: ${JSON.stringify(looks)}`
+    ? `\nThe user created these characters. Build the story around them. They must be the first entries of "characters", in this order, with these exact names. Copy every field the user filled in word for word and write the ones left empty. A "role" says who they are in the story and a "personality" how they act and speak: honour both. ${JSON.stringify(known)}`
     : "";
   const story = previous
     ? `\nThis is the next page of an ongoing story. So far:\n${previous}\nContinue from the moment the last page ended. Do not retell what has happened. Keep the cast, the setting and the tone unless the idea changes them, and give this page its own title.`
     : "";
-  const user = `Idea: ${idea}\nArt direction: ${style.label} (${style.page})${given}${story}`;
+  const planned = plan
+    ? `\nThis is page ${plan.page} of a ${plan.beats.length}-page story. The pages are planned as:\n${plan.beats.map((beat, i) => `${i + 1}. ${beat}`).join("\n")}\nWrite only page ${plan.page}. Stop where its plan stops, so the next page can pick up from there${plan.page < plan.beats.length ? "; do not resolve the story yet" : ", and pay the story off"}.${plan.page === 1 ? ' List in "characters" everyone the whole story needs, up to 4, including anyone who first appears on a later page, because every page draws its cast from this list.' : ""}\nThe user's own telling of the whole story, for its detail:\n${plan.idea}`
+    : "";
+  const user = `Idea: ${idea}\nArt direction: ${style.label} (${style.page})${given}${story}${planned}`;
   let lastError: unknown;
   // The script is the first wait the user sees, so it can run on a faster model than the
   // shot list, which is written during the minutes-long video wait.
@@ -111,16 +156,47 @@ export async function writeScript(
   // One retry covers the occasional malformed or over-long reply.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const script = ScriptSchema.parse(parseJson(await chat(SCRIPT_SYSTEM, user, 4000, model)));
-      // The user's characters lead the cast exactly as they wrote them, whatever the model returned.
+      const script = ScriptSchema.parse(castFrom(parseJson(await chat(SCRIPT_SYSTEM, user, 4000, model))));
       const rest = script.characters.filter((c) => !cast.some((given) => given.name === c.name));
-      // A character carried over from an earlier scene keeps its voice. For an uploaded one the
-      // director writes it, since a picture says nothing about how someone sounds.
-      const lead = cast.map((given) => ({
-        ...given,
-        voice: given.voice?.trim() || script.characters.find((c) => c.name === given.name)?.voice,
-      }));
+      // The user's characters lead the cast with what they wrote, whatever the model returned.
+      // The director's wording only fills the fields they left empty: a picture says nothing
+      // about how someone sounds, and a described character may have no role or voice yet.
+      const lead = cast.map((given) => fill(given, script.characters.find((c) => c.name === given.name)));
       return await withVoices({ ...script, characters: [...lead, ...rest].slice(0, 4) });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+const OUTLINE_SYSTEM = `You are a veteran manga editor. Split the user's story into pages for a short manga. Each page will be drawn as one page of 4 to 6 panels and later animated as its own short scene.
+
+Return only a JSON object, no markdown fence: {"pages": [string]}
+
+Rules:
+- Return exactly the number of pages asked for, in story order.
+- Each entry says what happens on that page in at most 60 words: who is there, where, what they do and say, and what has changed by its last panel.
+- Every page is one small complete beat. Each ends on a turn or an image that pulls the reader into the next page, and the last page pays the story off.
+- Follow the user's telling: keep their events in their order, their names and any dialogue they wrote. When they marked scenes, chapters or pages themselves, follow those breaks. Invent only what is needed to fill a gap.
+- Spread the story evenly. Do not rush the ending or pad the opening.
+- Refer to characters by name. Do not use real people, existing franchises or their characters.
+- Write everything in English.`;
+
+/** Plans a story as a number of pages: what happens on each, for the script of each page to follow. */
+export async function planStory(idea: string, pages: number, cast: Character[] = []): Promise<string[]> {
+  if (process.env.MAGE_MOCK === "1") {
+    const sentences = idea.split(/(?<=[.!?])\s+/).filter(Boolean);
+    return Array.from({ length: pages }, (_, i) => sentences[i] ?? `Page ${i + 1} of the story: ${idea.slice(0, 120)}`);
+  }
+  const known = cast.map(({ name, role, personality }) => tidy({ name, look: "", role, personality }));
+  const user = `Pages: ${pages}\nStory: ${idea}${cast.length ? `\nThe user's characters, who lead the story: ${JSON.stringify(known.map(({ name, role, personality }) => ({ name, role, personality })))}` : ""}`;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const reply = parseJson(await chat(OUTLINE_SYSTEM, user, 2500, process.env.DIRECTOR_SCRIPT_MODEL || undefined)) as { pages?: unknown };
+      const beats = z.array(z.string().trim().min(3)).length(pages).parse(reply.pages);
+      return beats.map((beat) => beat.slice(0, 600));
     } catch (error) {
       lastError = error;
     }
@@ -141,7 +217,7 @@ async function withVoices(script: Script): Promise<Script> {
     const reply = parseJson(
       await chat(
         'You cast voices for an anime. For each character, write how they sound in at most 10 words: apparent age, pitch, texture and pace, such as "teenage girl, bright and quick, a little breathless". A creature or machine gets the sound it would make when it speaks. Return only a JSON object mapping each name to its voice, no markdown fence.',
-        `Story: ${script.logline}\nCharacters: ${JSON.stringify(silent.map(({ name, look }) => ({ name, look })))}`,
+        `Story: ${script.logline}\nCharacters: ${JSON.stringify(silent.map(({ name, look, personality }) => ({ name, look, personality })))}`,
         600,
         process.env.DIRECTOR_SCRIPT_MODEL,
       ),
@@ -158,11 +234,14 @@ async function withVoices(script: Script): Promise<Script> {
   }
 }
 
-/** Writes a character's look from an uploaded picture, so the script matches the design sheet. */
-export async function describeCharacter(image: string) {
-  if (process.env.MAGE_MOCK === "1") return fixture.script.characters[0].look;
-  return chat(
-    "You write character descriptions for a manga artist. Describe the main subject of the picture as a character that can be redrawn identically: apparent age, build, hair style and colour, eye colour, skin tone, outfit, and one distinguishing feature. One sentence of at most 45 words. Do not name or identify anyone. Return only the description.",
+/**
+ * Writes a character's look and outfit from an uploaded picture, so the script matches the
+ * design sheet. They are kept apart so the outfit can later change without the face.
+ */
+export async function describeCharacter(image: string): Promise<{ look: string; outfit: string }> {
+  if (process.env.MAGE_MOCK === "1") return { look: fixture.script.characters[0].look, outfit: "" };
+  const reply = await chat(
+    'You write character descriptions for a manga artist. Describe the main subject of the picture as a character that can be redrawn identically. Return only a JSON object, no markdown fence: {"look": string, "outfit": string}. "look" is the body and face in at most 30 words: apparent age, build, hair style and colour, eye colour, skin tone, and one distinguishing feature. "outfit" is what they wear and carry, with colours, in at most 20 words. Do not name or identify anyone.',
     [
       { type: "text", text: "Describe this character." },
       { type: "image_url", image_url: { url: image } },
@@ -170,6 +249,14 @@ export async function describeCharacter(image: string) {
     600,
     process.env.DIRECTOR_SCRIPT_MODEL,
   );
+  try {
+    const read = parseJson(reply) as Record<string, unknown>;
+    if (typeof read.look !== "string" || !read.look.trim()) throw new Error("No look.");
+    return { look: read.look.trim().slice(0, 800), outfit: typeof read.outfit === "string" ? read.outfit.trim().slice(0, 400) : "" };
+  } catch {
+    // A reply that is not JSON is still a description.
+    return { look: reply.slice(0, 800), outfit: "" };
+  }
 }
 
 const STYLE_SYSTEM = `You are an art director briefing a manga artist and an anime studio on a drawing style. Look only at HOW the picture is drawn, never at what it shows.
@@ -231,7 +318,7 @@ export async function readEdit({
     { type: "image_url", image_url: { url: after } },
   ];
   const result = EditSchema.parse(
-    parseJson(
+    withCast(
       await chat(
         `Compare the original then the edited manga page in reading order.
 Return JSON {script, changed, globalChange, verified}. Copy the supplied script schema exactly.
@@ -245,15 +332,21 @@ the requested edit is visible, the count matches and every bubble is legible. Tr
     ),
   );
   if (result.script.panels.length !== script.panels.length) throw new Error("The panel count changed.");
-  // A voice is not drawn, so a page edit never changes it: carry it over by name.
+  // What is not drawn is never changed by a page edit: carry it over by name.
   const edited: Script = {
     ...result.script,
-    characters: result.script.characters.map((c) => ({
-      ...c,
-      voice: script.characters.find((old) => old.name === c.name)?.voice ?? c.voice,
-    })),
+    characters: result.script.characters.map((c) => {
+      const old = script.characters.find((before) => before.name === c.name);
+      return tidy({
+        ...c,
+        voice: old?.voice ?? c.voice,
+        role: old?.role ?? c.role,
+        personality: old?.personality ?? c.personality,
+        height: old?.height ?? c.height,
+      });
+    }),
   };
-  const drawn = (cast: Script["characters"]) => JSON.stringify(cast.map((c) => [c.name, c.look]));
+  const drawn = (cast: Script["characters"]) => JSON.stringify(cast.map((c) => [c.name, appearance(c)]));
   const global =
     result.script.setting !== script.setting ||
     result.changed.some((i) => i > script.panels.length) ||
@@ -298,13 +391,14 @@ the route. Moving away from camera can still mean approaching a pursuer. A rever
 screen direction without changing travel. Flag ambiguous geography, a path that runs out, contradictory
 poses, missing props, design drift, lettering and missing requested edits in concerns. Use 1-based shots,
 a short visible reason and a precise repaint instruction. Return [] for clean staging.
-"action": one primary action with anticipation, contact or reaction and a readable finish. Reach the
+"action": one primary action with anticipation, contact or reaction and a readable finish, acted the
+way the character's "personality" would do it when the script gives one. Reach the
 reference pose during the action. Give the most important gesture room to land. A resting pose is valid.
 "moving": only the one or two secondary motions that matter. A splash bursts at contact and falls back,
 a drop forms, travels and falls, fabric settles. Preserve intentional stillness. Never force a camera move.
 Favor short concrete instructions. For quiet dialogue, allow holds. For action, keep the destination clear.
 
-"line": at most one spoken line per shot, and every line lettered on the page must appear in some shot. "tone" is a few words on how it is said, in keeping with the character's "voice" when the script gives one. If the dialogue language is not English, translate the line into natural speech in that language, written in its own script.
+"line": at most one spoken line per shot, and every line lettered on the page must appear in some shot. "tone" is a few words on how it is said, in keeping with the character's "voice" and "personality" when the script gives them. If the dialogue language is not English, translate the line into natural speech in that language, written in its own script.
 
 Always:
 - Describe change, not appearance. Do not restate what the keyframe shows.

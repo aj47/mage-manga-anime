@@ -299,3 +299,25 @@ AJ asked how equivalent products handle this, then asked for every suggestion th
 **Voices were being lost before they could be carried.** The faster model that writes scripts in this setup returned no voice for any character, so films had nothing to voice them from. A script that comes back with a voice missing now gets one from a second, small request. A voice is still only a description: it should keep a character recognisable from film to film, and it will not make two films sound identical.
 
 **Not done.** A story's pages are separate scenes with separate films; there is no single film or export for a whole story yet. A character the director adds on a later page has no sheet until one is drawn. Sheets live on Mage's CDN for 30 days, after which a character has to be designed again.
+
+## 2026-12-19, characters with details, long ideas and stories planned ahead
+
+**A character is more than a look.** A character was a name, one free-text look and a voice, and nothing told the director who they were. Now every character can also have a role (who they are in the story and what they want), a personality (how they act and talk), an outfit kept apart from the body and face, and a height (short, average or tall). Only the name is needed. What the user writes is kept word for word and the director fills in the rest. Role and personality go to the script writer and the shot plan. Look, outfit and height are drawn. A page is out of date only when a drawn field changes.
+
+**The details live in a dialog.** "Add a character" on the first screen was a picture and a name. It now opens a dialog with every field, a picture is optional, and the character comes back to the prompt as one chip that reopens the dialog. A character can be made from a description alone, with a design sheet drawn from it when the box is ticked. The voice can be set there too; before, it only appeared on the cast cards after the script was written.
+
+**The outfit is separate so it can change.** An upload reads the look and the outfit from the picture, and anything typed wins over what was read, so a photo can be put in a described costume in one step. On a cast card, when only the outfit has changed since the sheet was drawn, the button reads "Redress" and the old sheet goes to the model as the reference with the instruction to keep the face.
+
+**An idea can be long.** The limit was 600 characters and the box asked for "a sentence or two". It is now 6,000 characters, the box grows as it fills, and the director is told that a detailed idea is followed, not paraphrased. In a long idea Enter breaks the line and Cmd or Ctrl with Enter draws, so writing a story never buys a page by accident.
+
+**A story can be planned as up to six pages.** The brief asks for one multi-panel page and one film, and that stays the default: the page count starts at 1. With more, the director first splits the telling into pages (following scene, chapter or page marks when the user wrote them), then each page is written from its own part with the whole plan and the pages before it in view. Each page writes the next, so they arrive in order. Every page is a scene like any other, with its own storyboard, edits and film.
+
+**One cast for the whole story.** Page 1 lists everyone the story needs, including characters who first appear later, and the later pages are given that cast. A story drawn in one go gets a design sheet for every character before any page is drawn, and the price on the button includes them. A sheet designed on one page is used by every page of the story where that character has the same look and outfit.
+
+**The story as a whole.** The pages of a story sit in a strip above the title with where each one stands. "Read the story" shows every drawn page down one column. "Watch the story" plays each page's film in order, starting the next when one ends. "Draw all storyboards" draws every page still waiting.
+
+**A character added on the storyboard can be written in.** A new cast card was added to the cast list and to no panel. "Rewrite the story around this cast" writes the panels again around the cast as it stands. It is free, it replaces panel edits, and it is only offered before the first page is drawn.
+
+**Checked.** 38 tests pass, including a three-page story run against a fake network: one plan, three scripts in order, three sheets, three pages drawn from the same sheets. The dialog, the storyboard, the strip and "Draw all" were clicked through in Chrome on mock results. The real director planned and wrote a three-scene story: it kept the scene breaks, the typed role and personality, a line of dialogue as written, and the same four looks on page 2. No gems were spent, so no real page or sheet has been drawn from the new fields yet.
+
+**Not done.** The films of a story are played back to back, not joined into one file, and there is no export for a whole story. A character the director adds after page 1 has no sheet until one is drawn. Whether "Redress" keeps a face as well as a fresh upload does is untested on real models.

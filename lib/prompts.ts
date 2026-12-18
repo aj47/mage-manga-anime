@@ -1,3 +1,4 @@
+import { drawn } from "./cast";
 import { shotTimes, type Plan } from "./film";
 import { getStyle, type StyleInput } from "./styles";
 import type { Script } from "./types";
@@ -18,14 +19,22 @@ function sheetNote(designed: string[]) {
   return `\n\nCharacter design sheets are attached as reference images, in this order: ${designed.map((name, i) => `${i + 1}. ${name}`).join(", ")}. Draw each of these characters exactly as designed on their sheet: face, hair, build and outfit.`;
 }
 
-/** A character design sheet, drawn from the written look and optionally from an uploaded picture. */
-export function sheetPrompt(name: string, look: string, fromReference: boolean) {
+/**
+ * A character design sheet, drawn from the written look. With a `picture`, the character is
+ * based on its subject. With their earlier `sheet`, the face and build are kept and only what
+ * the description changes is redrawn, which is how a character gets a new outfit. `dressed`
+ * says the user chose the outfit, so it wins over whatever the reference wears.
+ */
+export function sheetPrompt(name: string, look: string, reference?: "picture" | "sheet", dressed = false) {
+  const outfit = dressed ? " Dress them in the outfit described above, not in what the reference wears." : "";
+  const based =
+    reference === "picture"
+      ? ` Base the character on the subject of the reference image: keep their face shape, hairstyle, build and distinguishing features, translated into this anime style.${outfit}`
+      : reference === "sheet"
+        ? ` The reference image is this character's earlier design sheet. Keep their face, hair, build and proportions exactly as drawn there, in the same style.${outfit}`
+        : "";
   return `Anime character design sheet for ${name}: ${look}
-Three views side by side on a plain white background, left to right: full-body front view, full-body three-quarter view, and a head-and-shoulders close-up with a neutral expression. The same character in all three. Full colour, clean line art, flat cel shading.${
-    fromReference
-      ? " Base the character on the subject of the reference image: keep their face shape, hairstyle, build and distinguishing features, translated into this anime style."
-      : ""
-  }
+Three views side by side on a plain white background, left to right: full-body front view, full-body three-quarter view, and a head-and-shoulders close-up with a neutral expression. The same character in all three. Full colour, clean line art, flat cel shading.${based}
 No text, no labels, no background scenery.`;
 }
 
@@ -43,7 +52,7 @@ export function pagePrompt(script: Script, styleId: StyleInput, designed: string
 Portrait page with exactly ${script.panels.length} panels in a dynamic layout with varied panel sizes and clean white gutters. Reading order is left to right, top to bottom.
 
 Characters, drawn identically in every panel they appear in:
-${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}
+${script.characters.map((c) => `- ${c.name}: ${drawn(c)}`).join("\n")}
 
 Setting: ${script.setting}
 
@@ -86,7 +95,7 @@ This frame will be animated, so draw states, not moments. Draw what stays true f
 - around them: no splashes or spray, no flying debris, sparks or shattering glass, no dust or smoke puffs, no impact flashes, no motion blur, no objects hanging in mid-air.
 The animators add all of those. Falling rain or snow in the air, clouds, glow and lit signs stay.
 Character colours:
-${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}${
+${script.characters.map((c) => `- ${c.name}: ${drawn(c)}`).join("\n")}${
     designed.length
       ? `\n\nThe first image is the manga page. The images after it are character design sheets, in this order: ${designed.join(", ")}. Match their colours and designs.`
       : ""

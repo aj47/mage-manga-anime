@@ -1,4 +1,10 @@
-import type { Project, Script } from "./types";
+import { appearance } from "./cast";
+import type { Character, Project, Script } from "./types";
+
+/** How long an idea may be: a line, or a whole story told in detail. */
+export const IDEA_MAX = 6000;
+/** How many pages a story can be planned as in one go. */
+export const MAX_PAGES = 6;
 
 /** The pages of a series, first to last. */
 export function seriesPages(projects: Project[], seriesId: string | undefined) {
@@ -33,11 +39,8 @@ export function recap(pages: Script[], limit = 5000) {
   return [...earlier, last].join("\n");
 }
 
-/** A character that can be put in a new scene as it is: its look, voice and design sheet. */
-export interface SavedCharacter {
-  name: string;
-  look: string;
-  voice?: string;
+/** A character that can be put in a new scene as it is: everything written about it, and its design sheet. */
+export interface SavedCharacter extends Character {
   /** The finished design sheet, and the Mage request that drew it. */
   requestId: string;
   url: string;
@@ -54,11 +57,38 @@ export function savedCharacters(projects: Project[], limit = 8): SavedCharacter[
     if (project.example) continue;
     project.script?.characters.forEach((character, index) => {
       const sheet = project.sheets?.[index];
-      const key = character.name.trim().toLowerCase() + "|" + character.look.trim().toLowerCase();
+      const key = character.name.trim().toLowerCase() + "|" + appearance(character).toLowerCase();
       if (sheet?.status !== "ready" || !sheet.url || seen.has(key)) return;
       seen.add(key);
-      found.push({ name: character.name, look: character.look, voice: character.voice, requestId: sheet.requestId, url: sheet.url });
+      found.push({ ...character, requestId: sheet.requestId, url: sheet.url });
     });
   }
   return found.slice(0, limit);
+}
+
+/**
+ * A design sheet for each character of `project` that has none, taken from another page of
+ * the same story where a character of that name is drawn from the same look and outfit.
+ * A sheet designed on one page's storyboard then holds the character on every page.
+ */
+export function sharedSheets(project: Project, projects: Project[]) {
+  const others = seriesPages(projects, project.series?.id).filter((p) => p.id !== project.id);
+  if (!project.script || !others.length) return project.sheets;
+  let found = false;
+  const sheets = project.script.characters.map((character, index) => {
+    const own = project.sheets?.[index] ?? null;
+    if (own && own.status !== "failed") return own;
+    for (const other of others) {
+      const at = other.script?.characters.findIndex(
+        (c) => c.name.trim().toLowerCase() === character.name.trim().toLowerCase() && appearance(c) === appearance(character),
+      );
+      const sheet = at === undefined || at < 0 ? undefined : other.sheets?.[at];
+      if (sheet?.status === "ready" && sheet.url) {
+        found = true;
+        return sheet;
+      }
+    }
+    return own;
+  });
+  return found ? sheets : project.sheets;
 }

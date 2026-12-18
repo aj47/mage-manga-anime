@@ -1,22 +1,36 @@
 import { z } from "zod";
 import type { FilmOptions, Plan } from "./film";
 
+/** How tall a character is drawn next to an average adult. */
+export const HEIGHTS = ["short", "average", "tall"] as const;
+export type Height = (typeof HEIGHTS)[number];
+
+/**
+ * A character. Only the name is needed. `look` and `outfit` are drawn, so changing them means
+ * a new design sheet; the rest shapes the writing and the film and never needs a redraw.
+ */
+export const CharacterSchema = z.object({
+  name: z.string().max(40),
+  /** Body and face: apparent age, build, hair, eyes, marks. On older scenes it also holds the outfit. */
+  look: z.string().max(800),
+  /** What they wear and carry. */
+  outfit: z.string().max(400).optional(),
+  height: z.enum(HEIGHTS).optional(),
+  /** Who they are in the story and what they want. */
+  role: z.string().max(200).optional(),
+  /** How they act and talk. */
+  personality: z.string().max(200).optional(),
+  /** How the character sounds, for the film: age, pitch, texture, pace. */
+  voice: z.string().max(160).optional(),
+});
+export type Character = z.infer<typeof CharacterSchema>;
+
 /** The one-page script the director writes from the user's idea. */
 export const ScriptSchema = z.object({
   title: z.string().min(1).max(80),
   logline: z.string().max(400),
   setting: z.string().max(600),
-  characters: z
-    .array(
-      z.object({
-        name: z.string().max(40),
-        look: z.string().max(800),
-        /** How the character sounds, for the film: age, pitch, texture, pace. */
-        voice: z.string().max(160).optional(),
-      }),
-    )
-    .min(1)
-    .max(4),
+  characters: z.array(CharacterSchema).min(1).max(4),
   panels: z
     .array(
       z.object({
@@ -55,6 +69,8 @@ export interface Sheet {
   status: "pending" | "ready" | "failed";
   url?: string;
   error?: string;
+  /** The look and outfit this sheet was drawn from, to tell a costume change from a new character. */
+  drawnFrom?: { look: string; outfit: string };
 }
 
 export interface PageVersion {
@@ -162,16 +178,24 @@ export interface Project {
   review?: boolean;
   /** Characters the user added on the first screen: their look and the design sheet in progress. */
   preparingCast?: boolean;
-  castRequests?: { name: string; operation: string; look?: string; requestId?: string }[];
+  castRequests?: (Partial<Character> & { name: string; operation: string; requestId?: string })[];
   /**
-   * Characters the story is written around: uploaded ones (a sheet being drawn, by request
-   * id) and ones carried over from an earlier scene (a finished sheet, by url, and a voice).
+   * Characters the story is written around: ones made on the first screen (described, or
+   * uploaded with a sheet being drawn, by request id) and ones carried over from an earlier
+   * scene (a finished sheet, by url).
    */
-  given?: { name: string; look: string; voice?: string; requestId: string; url?: string }[];
+  given?: (Character & { requestId: string; url?: string })[];
+  /** How many pages the idea was asked to be told in, until the story has been planned. */
+  pages?: number;
   /** Set on a page of an ongoing story: which series it belongs to and where it comes in it. */
   series?: { id: string; page: number };
   /** What happened on the earlier pages, sent to the director so this page continues from them. */
   recap?: string;
+  /**
+   * Set on the pages of a story planned ahead: the user's own telling, what happens on each
+   * page, and whether pages are drawn as they are written or wait on their storyboards.
+   */
+  story?: { idea: string; beats: string[]; draw: boolean };
   /** Design sheets, in the same order as `script.characters`. */
   sheets?: (Sheet | null)[];
   versions: PageVersion[];

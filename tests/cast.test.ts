@@ -1,0 +1,233 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fixture from "../bakeoff/script.json";
+import { appearance, drawn, fill, tidy } from "../lib/cast";
+import { drawKey, keepsFace, startProject, wantsSheet } from "../lib/client/actions";
+import { getProjects } from "../lib/client/store";
+import { keyframePrompt, pagePrompt, sheetPrompt } from "../lib/prompts";
+import { IDEA_MAX, seriesPages, sharedSheets } from "../lib/series";
+import type { Project, Script } from "../lib/types";
+
+const script = fixture.script as Script;
+const [kaede] = script.characters;
+const director = {
+  MAGE_MOCK: "0",
+  ACCESS_CODE: "",
+  VERCEL: "",
+  DIRECTOR_BASE_URL: "https://director.test/v1",
+  DIRECTOR_API_KEY: "dummy",
+  DIRECTOR_MODEL: "writer",
+  DIRECTOR_SCRIPT_MODEL: "",
+};
+const reply = (content: unknown) => Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] });
+const request = (body: unknown) => new Request("https://example.org", { method: "POST", body: JSON.stringify(body) });
+
+test("the outfit and the height are drawn, and nothing else about a character is", () => {
+  const dressed = { ...kaede, look: "Sixteen, wiry, choppy black hair", outfit: "red kimono, paper umbrella", height: "short" as const };
+  assert.equal(appearance(dressed), "Sixteen, wiry, choppy black hair. Outfit: red kimono, paper umbrella");
+  assert.equal(appearance({ look: " as before ", outfit: " " }), "as before");
+  assert.match(drawn(dressed), /Outfit: red kimono, paper umbrella\. Short: clearly smaller/);
+  const cast: Script = { ...script, characters: [{ ...dressed, role: "the courier", personality: "reckless", voice: "bright" }] };
+  for (const prompt of [pagePrompt(cast, "shonen"), keyframePrompt(cast, "shonen", 0)]) {
+    assert.match(prompt, /Kaede: Sixteen, wiry, choppy black hair\. Outfit: red kimono, paper umbrella\. Short:/);
+    // A role, a personality and a voice are written and heard, never drawn.
+    assert.ok(!prompt.includes("reckless") && !prompt.includes("the courier") && !prompt.includes("bright"));
+  }
+  // A character as older scenes saved it reads exactly as it did.
+  assert.ok(pagePrompt(script, "shonen").includes(`- ${kaede.name}: ${kaede.look}\n`));
+});
+
+test("only what is drawn makes a page out of date", () => {
+  const project = { script, sheets: [] } as unknown as Project;
+  const change = (fields: object) => ({ ...project, script: { ...script, characters: script.characters.map((c) => ({ ...c, ...fields })) } });
+  assert.equal(drawKey(project), drawKey(change({ role: "a rival", personality: "cocky", voice: "low", height: "average", outfit: " " })));
+  assert.notEqual(drawKey(project), drawKey(change({ outfit: "a red kimono" })));
+  assert.notEqual(drawKey(project), drawKey(change({ height: "tall" })));
+});
+
+test("a sheet is drawn from text, from a picture, or from the earlier sheet with a new outfit", () => {
+  assert.ok(!sheetPrompt("Kaede", "wiry").includes("reference image"));
+  assert.match(sheetPrompt("Kaede", "wiry", "picture"), /Base the character on the subject of the reference image/);
+  assert.ok(!sheetPrompt("Kaede", "wiry", "picture").includes("Dress them"));
+  const redressed = sheetPrompt("Kaede", "wiry. Outfit: red kimono", "sheet", true);
+  assert.match(redressed, /earlier design sheet\. Keep their face, hair, build/);
+  assert.match(redressed, /Dress them in the outfit described above/);
+
+  const sheet = { requestId: "r", status: "ready" as const, url: "https://cdn.mage.space/sheet.png", drawnFrom: { look: kaede.look, outfit: "" } };
+  const project = (fields: object, with_ = sheet) =>
+    ({ script: { ...script, characters: [{ ...kaede, ...fields }] }, sheets: [with_] }) as unknown as Project;
+  // Only the outfit changed: the face is kept.
+  assert.equal(keepsFace(project({ outfit: "red kimono" }), 0), sheet.url);
+  // Nothing changed, the body changed, or the sheet predates the record: a fresh drawing.
+  assert.equal(keepsFace(project({}), 0), undefined);
+  assert.equal(keepsFace(project({ look: "someone else", outfit: "red kimono" }), 0), undefined);
+  assert.equal(keepsFace(project({ outfit: "red kimono" }, { ...sheet, drawnFrom: undefined } as never), 0), undefined);
+});
+
+test("what the user wrote is kept and the director fills only what was left empty", async (t) => {
+  Object.assign(process.env, director);
+  assert.deepEqual(fill({ name: "A", look: "", role: "mine" }, { name: "A", look: "theirs", role: "theirs", voice: "low" }), {
+    name: "A",
+    look: "theirs",
+    role: "mine",
+    voice: "low",
+  });
+  assert.deepEqual(tidy({ name: " A ", look: " x ", outfit: " ", role: "", voice: " low " }), { name: "A", look: "x", voice: "low" });
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const messages = JSON.parse(String(init.body)).messages;
+    asked.push(messages[0].content + "\n" + messages[1].content);
+    return reply({
+      ...script,
+      characters: [
+        // The director rewrites the look, returns a null and overruns a limit. None of it may fail the script.
+        { name: "Chloe", look: "a look the director made up", outfit: "a grey hoodie", role: null, personality: "x".repeat(900), voice: "soft and slow" },
+        ...script.characters.slice(0, 1),
+      ],
+    });
+  });
+  const { POST } = await import("../app/api/script/route");
+  const chloe = { name: "Chloe", look: "", role: "A rival courier who wants the letter first", height: "tall" };
+  const idea = "She runs. ".repeat(500);
+  assert.ok(idea.length > 600 && idea.length <= IDEA_MAX);
+  const response = await POST(request({ idea, style: "shonen", cast: [chloe] }));
+  assert.equal(response.status, 200);
+  const { script: written } = (await response.json()) as { script: Script };
+  assert.match(asked[0], /A detailed idea is followed, not paraphrased/);
+  assert.ok(asked[0].includes(idea.trim()));
+  assert.match(asked[0], /"role":"A rival courier who wants the letter first"/);
+  assert.deepEqual(written.characters[0], {
+    name: "Chloe",
+    look: "a look the director made up",
+    role: chloe.role,
+    height: "tall",
+    outfit: "a grey hoodie",
+    personality: "x".repeat(200),
+    voice: "soft and slow",
+  });
+  assert.equal(written.characters[1].name, kaede.name);
+  // An idea past the limit is refused rather than cut without saying so.
+  assert.equal((await POST(request({ idea: "x".repeat(IDEA_MAX + 1), style: "shonen" }))).status, 400);
+});
+
+test("a story is planned as pages and each page is written from its own part", async (t) => {
+  Object.assign(process.env, director);
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const user = JSON.parse(String(init.body)).messages[1].content as string;
+    // The fixture has no voices, so each script is followed by a request that casts them.
+    if (user.startsWith("Story: ")) return reply({});
+    asked.push(user);
+    return reply(user.startsWith("Pages: 3") ? { pages: ["She takes the letter.", "The spirit gives chase.", "She hands it over."] } : script);
+  });
+  const outline = await import("../app/api/outline/route");
+  const planned = await outline.POST(request({ idea: "A courier outruns a storm.", pages: 3, cast: [{ name: "Chloe", look: "", role: "the rival" }] }));
+  const { beats } = (await planned.json()) as { beats: string[] };
+  assert.equal(beats.length, 3);
+  assert.match(asked[0], /"role":"the rival"/);
+  // One page is not a story to plan.
+  assert.equal((await outline.POST(request({ idea: "A courier outruns a storm.", pages: 1 }))).status, 400);
+
+  const { POST } = await import("../app/api/script/route");
+  const plan = { idea: "A courier outruns a storm.", beats, page: 2 };
+  assert.equal((await POST(request({ idea: beats[1], style: "shonen", plan }))).status, 200);
+  const page2 = asked.at(-1)!;
+  assert.match(page2, /This is page 2 of a 3-page story/);
+  assert.match(page2, /1\. She takes the letter\.\n2\. The spirit gives chase\.\n3\. She hands it over\./);
+  assert.match(page2, /do not resolve the story yet/);
+  assert.ok(!page2.includes("everyone the whole story needs"));
+  await POST(request({ idea: beats[0], style: "shonen", plan: { ...plan, page: 1 } }));
+  assert.match(asked.at(-1)!, /everyone the whole story needs/);
+  await POST(request({ idea: beats[2], style: "shonen", plan: { ...plan, page: 3 } }));
+  assert.match(asked.at(-1)!, /pay the story off/);
+  assert.equal((await POST(request({ idea: "x y z", style: "shonen", plan: { ...plan, page: 4 } }))).status, 400);
+});
+
+test("a sheet drawn on one page of a story holds the same character on the others", () => {
+  const sheet = { requestId: "r", status: "ready" as const, url: "https://cdn.mage.space/kaede.png" };
+  const page = (n: number, extra: Partial<Project> = {}): Project => ({
+    id: "p" + n,
+    idea: "x",
+    style: "shonen",
+    script,
+    series: { id: "s", page: n },
+    versions: [],
+    films: {},
+    createdAt: n,
+    ...extra,
+  });
+  const first = page(1, { sheets: [sheet, null, { requestId: "q", status: "pending" }] });
+  const second = page(2);
+  assert.deepEqual(sharedSheets(second, [first, second]), [sheet, null, null]);
+  // A different outfit is a different drawing, and a page keeps a sheet of its own.
+  const changed = page(3, { script: { ...script, characters: script.characters.map((c) => ({ ...c, outfit: "a red kimono" })) } });
+  assert.equal(sharedSheets(changed, [first, changed]), changed.sheets);
+  const own = page(4, { sheets: [{ ...sheet, url: "https://cdn.mage.space/own.png" }, null, null] });
+  assert.equal(sharedSheets(own, [first, own]), own.sheets);
+  assert.equal(sharedSheets(page(5, { series: undefined }), [first]), undefined);
+});
+
+test("a story of three pages: one plan, a sheet per character, every page written in order and drawn", async (t) => {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem: () => {} } });
+  Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+  Object.defineProperty(globalThis, "location", { value: { origin: "http://localhost" }, configurable: true });
+  t.mock.method(globalThis, "setTimeout", (fn: () => void) => queueMicrotask(fn));
+  const beats = ["She takes the letter.", "The spirit gives chase.", "She hands it over."];
+  interface Sent {
+    idea: string;
+    plan: { page: number };
+    previous?: string;
+    cast: unknown[];
+    name: string;
+    image?: string;
+    outfit: string;
+    sheets: { name: string; url: string }[];
+  }
+  const calls: { url: string; body: Sent }[] = [];
+  let seq = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (url.startsWith("/api/jobs/")) return Response.json({ status: "completed", gems: 76, url: "https://cdn.mage.space/" + url.split("/").at(-1) });
+    calls.push({ url, body });
+    if (url === "/api/outline") return Response.json({ beats });
+    if (url === "/api/script")
+      // The director returns the user's character first, as the server guarantees, then its own.
+      return Response.json({ script: { ...script, title: "Page " + body.plan.page, characters: [...body.cast, ...script.characters].slice(0, 3) } });
+    if (url === "/api/cast") return Response.json({ requestId: "sheet-" + ++seq, look: body.look || "read from the picture", outfit: body.outfit });
+    assert.equal(url, "/api/page");
+    return Response.json({ requestId: "page-" + ++seq });
+  });
+
+  const described = { name: "Chloe", look: "", role: "the rival", voice: "dry", sheet: true };
+  const pictured = { name: "", look: "", outfit: "a red kimono", image: "data:image/jpeg;base64,AAAA" };
+  // A described character with no look has nothing to draw a sheet from yet. A picture always has.
+  assert.equal(wantsSheet(described), false);
+  assert.equal(wantsSheet(pictured), true);
+  await startProject("A courier outruns a storm. ".repeat(40).trim(), "shonen", false, [described, pictured], undefined, 3);
+  for (let i = 0; i < 200; i++) await new Promise((resolve) => setImmediate(resolve));
+
+  const pages = seriesPages(getProjects(), getProjects()[0].series?.id);
+  assert.deepEqual(pages.map((p) => p.series!.page), [1, 2, 3]);
+  assert.equal(calls.filter((c) => c.url === "/api/outline").length, 1);
+  const scripts = calls.filter((c) => c.url === "/api/script").map((c) => c.body);
+  // Each page is written from its own part of the plan, and the later ones know what came before.
+  assert.deepEqual(scripts.map((s) => [s.idea, s.plan.page]), beats.map((beat, i) => [beat, i + 1]));
+  assert.deepEqual(scripts.map((s) => !!s.previous), [false, true, true]);
+  assert.deepEqual(scripts[0].cast, [
+    { name: "Chloe", look: "", role: "the rival", voice: "dry" },
+    { name: "Character 2", look: "read from the picture", outfit: "a red kimono" },
+  ]);
+  // The picture's sheet first, with the outfit the user typed; then one for everyone else on page 1.
+  const sheets = calls.filter((c) => c.url === "/api/cast").map((c) => c.body);
+  assert.deepEqual(sheets.map((s) => [s.name, !!s.image]), [["Character 2", true], ["Chloe", false], [kaede.name, false]]);
+  assert.equal(sheets[0].outfit, "a red kimono");
+  // All three pages are drawn, each from the same three design sheets.
+  const drawings = calls.filter((c) => c.url === "/api/page").map((c) => c.body);
+  assert.equal(drawings.length, 3);
+  for (const drawing of drawings) assert.deepEqual(drawing.sheets.map((s) => s.name), ["Chloe", "Character 2", kaede.name]);
+  assert.equal(new Set(drawings.flatMap((d) => d.sheets.map((s) => s.url))).size, 3);
+  for (const page of pages) assert.equal(page.versions[0]?.status, "ready");
+  // Page 1 keeps the user's own telling; the others hold their part of it.
+  assert.match(pages[0].idea, /^A courier outruns a storm\./);
+  assert.equal(pages[1].idea, beats[1]);
+});

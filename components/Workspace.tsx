@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, Download, Link2, RotateCw, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Download, Link2, RotateCw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   animate,
   approveStoryboard,
   drawKey,
   drawPage,
+  recast,
   remixExample,
   resume,
   writeScript,
@@ -17,7 +18,7 @@ import {
 import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { shareLink } from "@/lib/client/share";
-import { currentVersion, openProject, patchProject, useStore } from "@/lib/client/store";
+import { currentVersion, patchProject, useStore } from "@/lib/client/store";
 import { exampleRebuilt } from "@/lib/examples";
 import { DEFAULT_FILM_OPTIONS, GEMS, panelStarts } from "@/lib/film";
 import { GALLERY } from "@/lib/gallery";
@@ -32,6 +33,7 @@ import { FilmScreen } from "./FilmScreen";
 import { usePlayback } from "./Playback";
 import { PageSheet } from "./PageSheet";
 import { StoryboardEditor } from "./StoryboardEditor";
+import { StoryStrip } from "./StoryStrip";
 
 const slug = (text: string) =>
   text
@@ -69,8 +71,8 @@ export function Workspace({ project }: { project: Project }) {
   // The other pages of this story, to step between them.
   const { projects } = useStore();
   const pages = seriesPages(projects, project.series?.id);
-  const at = pages.findIndex((p) => p.id === project.id);
   const [editing, setEditing] = useState(false);
+  const [rewriting, setRewriting] = useState(false);
   // A saved example: explore the page, film, shot plan and check, but generate nothing.
   const locked = !!project.example;
   const version = currentVersion(project);
@@ -139,33 +141,15 @@ export function Workspace({ project }: { project: Project }) {
           {getStyle(styleOf(project)).plain}
           {script && ` · ${script.panels.length} panels`}
         </p>
-        {pages.length > 1 && (
-          <nav aria-label="Pages of this story" className="mt-2 flex items-center gap-1 text-sm text-fog">
-            <button
-              type="button"
-              aria-label="Previous page"
-              disabled={at <= 0}
-              onClick={() => openProject(pages[at - 1].id)}
-              className="rounded-full p-1 transition enabled:hover:text-paper disabled:opacity-30"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            Page {at + 1} of {pages.length}
-            <button
-              type="button"
-              aria-label="Next page"
-              disabled={at >= pages.length - 1}
-              onClick={() => openProject(pages[at + 1].id)}
-              className="rounded-full p-1 transition enabled:hover:text-paper disabled:opacity-30"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-          </nav>
+        {(pages.length > 1 || (project.story?.beats.length ?? 0) > 1) && (
+          <StoryStrip pages={pages} current={project.id} beats={project.story?.beats} />
         )}
         <h1 className="mt-3 font-display text-4xl uppercase leading-none sm:text-6xl">
           {script?.title ?? <span className="text-ash">Untitled scene</span>}
         </h1>
-        <p className="mt-4 max-w-2xl text-lg text-fog">{script?.logline ?? project.idea}</p>
+        <p className="mt-4 line-clamp-4 max-w-2xl text-lg text-fog">
+          {script?.logline ?? (project.pages && !project.story ? `Planning ${project.pages} pages. ` : "") + project.idea}
+        </p>
         {locked && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ash bg-coal px-4 py-3 text-sm">
             <p className="min-w-0 flex-1 basis-72 text-fog">
@@ -405,7 +389,22 @@ export function Workspace({ project }: { project: Project }) {
 
       {reviewing ? (
         <section aria-label="Storyboard" className="lg:col-start-2">
-          <h2 className={heading}>Cast</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className={heading}>Cast</h2>
+            <button
+              type="button"
+              disabled={designing || rewriting}
+              title="Writes every panel again around the cast as it stands, so a character you added or changed is in the story. Free. Your panel edits are replaced."
+              onClick={async () => {
+                setRewriting(true);
+                await recast(project.id);
+                setRewriting(false);
+              }}
+              className="rounded-full border border-ash px-3 py-1.5 text-xs transition enabled:hover:border-fog disabled:opacity-50"
+            >
+              {rewriting ? "Rewriting the story…" : "Rewrite the story around this cast"}
+            </button>
+          </div>
           <div className="mt-3">
             <CastEditor project={project} />
           </div>

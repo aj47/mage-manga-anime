@@ -1,45 +1,66 @@
 "use client";
 
-import { ArrowRight, ImageUp, X, Shuffle, ArrowUpRight, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowRight, Minus, UserPlus, X, Shuffle, ArrowUpRight, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CharacterDialog } from "./CharacterDialog";
 import { Playback } from "./Playback";
-import { openExample, startProject, type CastSeed } from "@/lib/client/actions";
+import { isSaved, openExample, startProject, wantsSheet, type CastSeed } from "@/lib/client/actions";
 import { hasExample } from "@/lib/examples";
 import { post } from "@/lib/client/api";
 import { fileToDataUrl } from "@/lib/client/image";
 import { outcomes } from "@/lib/outcomes";
+import { appearance } from "@/lib/cast";
 import { GEMS } from "@/lib/film";
 import { openProject, removeProject } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
-import { savedCharacters } from "@/lib/series";
+import { IDEA_MAX, MAX_PAGES, savedCharacters } from "@/lib/series";
 import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
 export function Composer({ recents, preview }: { recents: Project[]; preview?: boolean }) {
   // "Make your own" on a shared page arrives here with that page's idea and style filled in.
-  const [idea, setIdea] = useState(() => new URLSearchParams(location.search).get("idea")?.slice(0, 600) ?? "");
+  const [idea, setIdea] = useState(() => new URLSearchParams(location.search).get("idea")?.slice(0, IDEA_MAX) ?? "");
   const [style, setStyle] = useState<string>(() => {
     const asked = new URLSearchParams(location.search).get("style");
     return STYLES.find((s) => s.id === asked)?.id ?? STYLES[0].id;
   });
-  // Characters added here are drawn from the user's own pictures and lead the story's cast.
+  // Characters made here lead the story's cast. Their details live in a dialog, so this
+  // screen stays one prompt: `editing` is the character it is open on, or "new".
   const [cast, setCast] = useState<CastSeed[]>([]);
-  const picker = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<number | "new" | null>(null);
+  // One page is one scene. More pages tell a longer story, planned first and written page by page.
+  const [pages, setPages] = useState(1);
   // A style of the user's own: a picture, and the art direction read from it.
   const [own, setOwn] = useState<CustomStyle & { image: string }>();
   const [reading, setReading] = useState(false);
   const [styleError, setStyleError] = useState(false);
   const stylePicker = useRef<HTMLInputElement>(null);
   const [choice, setChoice] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [uploadError, setUploadError] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  // The box grows with what is written in it, up to a point, then scrolls.
+  useEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = Math.min(box.scrollHeight, 320) + "px";
+  }, [idea]);
+  // A long telling is written over several lines, so there Enter breaks the line and only
+  // Cmd or Ctrl with Enter draws. A short idea is sent with Enter alone.
+  const long = idea.length > 200 || idea.includes("\n");
   const example = GALLERY[choice];
   const stats = outcomes(recents);
   // Characters from earlier scenes that have a design sheet can be cast again as they are.
-  const saved = savedCharacters(recents).filter((c) => !cast.some((m) => !("image" in m) && m.url === c.url));
-  const uploads = cast.filter((m) => "image" in m).length;
-  const ready = !preview && !loading && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
+  const saved = savedCharacters(recents).filter((c) => !cast.some((m) => isSaved(m) && m.url === c.url));
+  const sheets = cast.filter(wantsSheet).length;
+  const ready = !preview && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
+  const pageGems = style === "custom" ? GEMS.edit : GEMS.page;
+  // A story drawn in one go also gets a sheet for each character without one: four at most.
+  const drawGems = pages * pageGems + (pages > 1 ? 4 - cast.filter(isSaved).length : sheets) * GEMS.sheet;
+  // A telling the user split into scenes, chapters or pages asks for that many pages. Otherwise
+  // about 700 characters is as much as one page of four to six panels holds.
+  const marked = idea.match(/^\s*(scene|chapter|page|part|act)\s+\d+/gim)?.length ?? 0;
+  const fits = Math.min(MAX_PAGES, Math.max(2, marked > 1 ? marked : Math.ceil(idea.length / 700)));
+  const crowded = pages === 1 && (marked > 1 || idea.length > 900);
   async function readStyle(file: File) {
     setReading(true);
     setStyleError(false);
@@ -63,7 +84,7 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
     input.current?.select();
   }
   const submit = (review = false) => {
-    if (ready) void startProject(idea.trim(), style, review, cast, own);
+    if (ready) void startProject(idea.trim(), style, review, cast, own, pages);
   };
 
   return (
@@ -92,84 +113,109 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
               value={idea}
               onChange={(event) => setIdea(event.target.value)}
               onKeyDown={(event) => {
-                if (!event.nativeEvent.isComposing && event.key === "Enter" && !event.shiftKey) {
+                if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return;
+                if (long ? event.metaKey || event.ctrlKey : true) {
                   event.preventDefault();
                   submit();
                 }
               }}
-              maxLength={600}
+              maxLength={IDEA_MAX}
               rows={2}
-              placeholder="Describe a scene in a sentence or two"
-              aria-label="Your scene"
-              className="block w-full resize-none bg-transparent px-2 pt-2 text-lg outline-none placeholder:text-fog/60"
+              placeholder="Describe a scene or tell a whole story. One line is enough, and every detail you add is kept."
+              aria-label="Your scene or story"
+              className={`block w-full resize-none overflow-y-auto bg-transparent px-2 pt-2 outline-none placeholder:text-fog/60 ${
+                idea.length > 400 ? "text-base leading-relaxed" : "text-lg"
+              }`}
             />
-            <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
-              {cast.map((member, index) => (
-                <span key={index} className="flex items-center gap-2 rounded-full border border-ash py-1 pl-1 pr-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={"image" in member ? member.image : member.url} alt="" className="size-7 rounded-full object-cover" />
-                  {"image" in member ? (
-                    <input
-                      value={member.name}
-                      maxLength={40}
-                      placeholder="Name"
-                      aria-label="Character name"
-                      onChange={(event) => setCast(cast.map((m, i) => (i === index ? { ...m, name: event.target.value } : m)))}
-                      className="w-24 bg-transparent text-sm outline-none placeholder:text-fog/60"
-                    />
+            {(long || idea.length > IDEA_MAX * 0.8) && (
+              <p className="flex flex-wrap items-center justify-between gap-x-3 px-2 pt-1 text-[11px] text-fog">
+                <span>
+                  {crowded ? (
+                    <>
+                      {marked > 1 ? `${marked} scenes is` : "That is"} a lot for one page of 4 to 6 panels.{" "}
+                      <button type="button" className="underline hover:text-paper" onClick={() => setPages(fits)}>
+                        Tell it in {fits} pages
+                      </button>
+                    </>
                   ) : (
-                    <span className="text-sm" title={member.look}>
-                      {member.name}
-                    </span>
+                    "Enter starts a new line. ⌘ or Ctrl with Enter draws."
                   )}
-                  <button
-                    type="button"
-                    aria-label="Remove character"
-                    onClick={() => setCast(cast.filter((_, i) => i !== index))}
-                  >
-                    <X className="size-3.5 text-fog" />
-                  </button>
                 </span>
-              ))}
+                <span>
+                  {idea.length.toLocaleString("en-US")} / {IDEA_MAX.toLocaleString("en-US")}
+                </span>
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
+              {cast.map((member, index) => {
+                const picture = isSaved(member) ? member.url : member.image;
+                return (
+                  <span key={index} className="flex items-center gap-1 rounded-full border border-ash py-1 pl-1 pr-2">
+                    <button
+                      type="button"
+                      title="Open their details: role, personality, look, outfit, height and voice"
+                      onClick={() => setEditing(index)}
+                      className="flex items-center gap-2 text-sm"
+                    >
+                      {picture ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={picture} alt="" className="size-7 rounded-full object-cover" />
+                      ) : (
+                        <span className="grid size-7 place-items-center rounded-full bg-ash font-display text-fog">
+                          {(member.name.trim() || "?").slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      {member.name.trim() || `Character ${index + 1}`}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${member.name.trim() || "character"}`}
+                      onClick={() => setCast(cast.filter((_, i) => i !== index))}
+                    >
+                      <X className="size-3.5 text-fog" />
+                    </button>
+                  </span>
+                );
+              })}
               {cast.length < 3 && (
                 <button
                   type="button"
-                  title={`Put yourself, a pet or your own character in the story, about ${GEMS.sheet} gems each`}
-                  disabled={loading}
-                  onClick={() => picker.current?.click()}
+                  title="Describe a character, or put yourself, a pet or your own drawing in the story"
+                  onClick={() => setEditing("new")}
                   className="flex items-center gap-1.5 py-1 text-sm text-fog transition hover:text-paper"
                 >
-                  <ImageUp className="size-4" />
-                  {loading ? "Preparing…" : `Add a character · ${GEMS.sheet} gems`}
+                  <UserPlus className="size-4" />
+                  Add a character
                 </button>
               )}
-              <input
-                ref={picker}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (!file) return;
-                  setLoading(true);
-                  setUploadError(false);
-                  try {
-                    const image = await fileToDataUrl(file);
-                    setCast((list) => [...list, { name: "", image }]);
-                  } catch {
-                    setUploadError(true);
-                  } finally {
-                    setLoading(false);
-                  }
-                }}
-              />
+              <span
+                className="ml-auto flex items-center gap-1 text-sm text-fog"
+                title="One page is one scene of 4 to 6 panels. More pages tell a longer story: it is planned first, then written page by page, each with its own film."
+              >
+                Pages
+                <button
+                  type="button"
+                  aria-label="Fewer pages"
+                  disabled={pages <= 1}
+                  onClick={() => setPages(pages - 1)}
+                  className="rounded-full border border-ash p-1 transition enabled:hover:border-fog enabled:hover:text-paper disabled:opacity-40"
+                >
+                  <Minus className="size-3" />
+                </button>
+                <output aria-live="polite" className="w-4 text-center text-paper">
+                  {pages}
+                </output>
+                <button
+                  type="button"
+                  aria-label="More pages"
+                  disabled={pages >= MAX_PAGES}
+                  onClick={() => setPages(pages + 1)}
+                  className="rounded-full border border-ash p-1 transition enabled:hover:border-fog enabled:hover:text-paper disabled:opacity-40"
+                >
+                  <Plus className="size-3" />
+                </button>
+              </span>
             </div>
-            {uploadError && (
-              <p role="alert" className="text-sm text-orange-300">
-                Try a smaller JPEG or PNG.
-              </p>
-            )}
             {saved.length > 0 && cast.length < 3 && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2 text-xs text-fog">
                 <span>From your scenes</span>
@@ -177,7 +223,7 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                   <button
                     key={character.url}
                     type="button"
-                    title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${character.look}`}
+                    title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${appearance(character)}`}
                     onClick={() => setCast((list) => (list.length < 3 ? [...list, character] : list))}
                     className="flex items-center gap-1.5 rounded-full border border-ash py-0.5 pl-0.5 pr-2 text-paper/90 transition hover:border-fog"
                   >
@@ -188,9 +234,11 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                 ))}
               </div>
             )}
-            <p className="mt-1 px-2 text-[11px] text-fog">
-              Only add images you have permission to use. Mage and the AI director process them when you start.
-            </p>
+            {cast.some((member) => !isSaved(member) && member.image) && (
+              <p className="mt-1 px-2 text-[11px] text-fog">
+                Only add images you have permission to use. Mage and the AI director process them when you start.
+              </p>
+            )}
             <div className="mt-3 border-t border-white/10 pt-3">
               <div role="radiogroup" aria-label="Art style" className="grid grid-cols-5 items-start gap-2">
                 {STYLES.map((option) => (
@@ -286,14 +334,14 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                   onClick={() => submit(true)}
                   className="rounded-full px-1 py-2.5 text-sm text-paper/80 transition enabled:hover:text-paper disabled:opacity-40"
                 >
-                  Storyboard first{uploads ? " · " + uploads * GEMS.sheet : ""}
+                  Storyboard first{sheets ? " · " + sheets * GEMS.sheet : ""}
                 </button>
                 <button
                   type="submit"
                   disabled={!ready}
                   className="flex items-center gap-2 rounded-full bg-seal px-4 py-2.5 text-sm font-semibold text-ink transition enabled:hover:brightness-110 disabled:opacity-40"
                 >
-                  Draw the page · {(style === "custom" ? GEMS.edit : GEMS.page) + uploads * GEMS.sheet}
+                  {pages > 1 ? `Draw ${pages} pages · up to ${drawGems.toLocaleString("en-US")}` : `Draw the page · ${drawGems}`}
                   <ArrowRight className="size-4" />
                 </button>
               </div>
@@ -301,7 +349,13 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
           </form>
 
           <div className="mt-2 flex items-center justify-between gap-2 text-xs text-fog">
-            <span>{preview ? "View only · Explore the examples" : "Estimated gems · Page in about 1–2 min"}</span>
+            <span>
+              {preview
+                ? "View only · Explore the examples"
+                : pages > 1
+                  ? "Estimated gems, with a design sheet per character · A page takes 1–2 min"
+                  : "Estimated gems · Page in about 1–2 min"}
+            </span>
             <button
               className="flex items-center gap-1 hover:text-paper"
               onClick={() => {
@@ -363,6 +417,19 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
           </div>
         </section>
       </div>
+
+      {editing !== null && (
+        <CharacterDialog
+          key={String(editing)}
+          initial={editing === "new" ? undefined : cast[editing]}
+          onClose={() => setEditing(null)}
+          onRemove={editing === "new" ? undefined : () => (setCast(cast.filter((_, i) => i !== editing)), setEditing(null))}
+          onSave={(member) => {
+            setCast(editing === "new" ? [...cast, member] : cast.map((m, i) => (i === editing ? member : m)));
+            setEditing(null);
+          }}
+        />
+      )}
 
       {recents.length > 0 && (
         <section className="mt-12 animate-rise">

@@ -57,8 +57,10 @@ export const useHydrated = () =>
 export const getProject = (id: string) => read().projects.find((p) => p.id === id);
 export const getProjects = () => read().projects;
 
-export function addProject(project: Project) {
-  write({ projects: [project, ...read().projects], activeId: project.id });
+/** Adds a project and opens it. A page written in the background is added without leaving the open one. */
+export function addProject(project: Project, open = true) {
+  const s = read();
+  write({ ...s, projects: [project, ...s.projects], activeId: open ? project.id : s.activeId });
 }
 
 export function openProject(id: string | null) {

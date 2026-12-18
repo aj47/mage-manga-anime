@@ -3,6 +3,8 @@
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { continueStory } from "@/lib/client/actions";
+import { useStore } from "@/lib/client/store";
+import { IDEA_MAX, seriesPages } from "@/lib/series";
 import type { Project } from "@/lib/types";
 
 /**
@@ -14,7 +16,12 @@ export function ContinuePanel({ project }: { project: Project }) {
   const [idea, setIdea] = useState("");
   const cast = project.script?.characters ?? [];
   const designed = cast.filter((_, i) => project.sheets?.[i]?.status === "ready").length;
-  const page = (project.series?.page ?? 1) + 1;
+  // The next page is added after the last one the story has, whichever page this is.
+  const { projects } = useStore();
+  const last = Math.max(project.series?.page ?? 1, ...seriesPages(projects, project.series?.id).map((p) => p.series!.page));
+  const page = last + 1;
+  // A story planned ahead already says what this page holds.
+  const planned = project.story?.beats[page - 1];
   return (
     <section aria-label="Continue with this cast" className="mt-4 rounded-xl border border-ash p-3 text-sm">
       <h2 className="text-fog">Keep going with {cast.map((c) => c.name).join(", ")}</h2>
@@ -25,13 +32,15 @@ export function ContinuePanel({ project }: { project: Project }) {
           void continueStory(project.id, idea, true);
         }}
       >
-        <input
+        <textarea
           value={idea}
-          maxLength={600}
+          maxLength={IDEA_MAX}
+          rows={idea.length > 80 || idea.includes("\n") ? 4 : 1}
           onChange={(event) => setIdea(event.target.value)}
-          placeholder="What happens next?"
+          placeholder={planned ? `Planned: ${planned}` : "What happens next?"}
+          title="A line is enough. Add as much detail as you like."
           aria-label="What happens next"
-          className="min-w-0 flex-1 basis-56 rounded-full border border-ash bg-coal px-4 py-2 outline-none transition placeholder:text-fog/60 focus:border-fog"
+          className="min-w-0 flex-1 basis-56 resize-none rounded-2xl border border-ash bg-coal px-4 py-2 outline-none transition placeholder:text-fog/60 focus:border-fog"
         />
         <button
           type="submit"

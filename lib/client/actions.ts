@@ -2,9 +2,10 @@
 
 import { draftOptions, filmSeconds, panelStarts, type FilmOptions, type Plan } from "../film";
 import { exampleProject } from "../examples";
-import { recap, seriesPages, type SavedCharacter } from "../series";
+import { appearance, drawnFields, tidy } from "../cast";
+import { recap, seriesPages, sharedSheets, type SavedCharacter } from "../series";
 import type { StyleInput } from "../styles";
-import type { Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
+import type { Character, Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
 import { analyzeFilm } from "./frames";
 import { addProject, currentVersion, getProject, getProjects, openProject, patchProject, patchVersion } from "./store";
@@ -54,16 +55,30 @@ export function styleOf(project: Project): StyleInput {
 }
 
 /**
- * A character added on the first screen: a name and a picture (already shrunk to a data
- * URL), or one saved from an earlier scene, which comes with its look, voice and sheet.
+ * A character made on the first screen: whatever the user filled in, with an optional
+ * picture to base them on. `sheet` asks for a design sheet drawn from the description alone.
  */
-export type CastSeed = { name: string; image: string } | SavedCharacter;
+export interface NewCharacter extends Character {
+  image?: string;
+  sheet?: boolean;
+}
+/** A new character, or one saved from an earlier scene, which comes with its design sheet. */
+export type CastSeed = NewCharacter | SavedCharacter;
+export const isSaved = (member: CastSeed): member is SavedCharacter => "url" in member;
+/** Whether a new character gets a design sheet before the story is written. */
+export const wantsSheet = (member: CastSeed) =>
+  !isSaved(member) && (!!member.image || (!!member.sheet && appearance(member).length >= 8));
+
+/** Just what is written about a character, without the picture or the sheet it travels with. */
+const written = ({ name, look, outfit, height, role, personality, voice }: Character): Character =>
+  tidy({ name, look, outfit, height, role, personality, voice });
 
 /**
  * Starts a project. With `review`, the flow stops at the storyboard so it can be edited
- * before any art is drawn. With `cast`, the story is written around those characters: an
- * uploaded one first gets a look written from its picture and a design sheet, a saved one
- * is used as it is.
+ * before any art is drawn. With `cast`, the story is written around those characters: one
+ * with a picture or a sheet asked for first gets a design sheet, a saved one is used as it
+ * is, and the director fills in whatever the user left empty. With more than one page, the
+ * idea is first planned as a story and every page is written from its own part of it.
  */
 export async function startProject(
   idea: string,
@@ -71,15 +86,15 @@ export async function startProject(
   review = false,
   cast: CastSeed[] = [],
   customStyle?: Project["customStyle"],
+  pages = 1,
 ) {
   const id = uid();
   // Held while the cast is prepared, so `resume` does not start the script without it.
   tracking.add(`start:${id}`);
-  const uploads = cast.flatMap((member) => ("image" in member ? [member] : []));
-  const castRequests = uploads.map((member, index) => ({
-    name: member.name.trim() || `Character ${index + 1}`,
-    operation: crypto.randomUUID(),
-  }));
+  const named = cast.map((member, index) => ({ ...member, name: member.name.trim() || `Character ${index + 1}` }));
+  const queued = named.filter(wantsSheet) as NewCharacter[];
+  const castRequests = queued.map((member) => ({ ...written(member), operation: crypto.randomUUID() }));
+  const ready = (member: CastSeed) => (isSaved(member) ? member : { ...written(member), requestId: "" });
   addProject({
     id,
     idea,
@@ -87,34 +102,36 @@ export async function startProject(
     customStyle: style === "custom" ? customStyle : undefined,
     review,
     castRequests,
-    given: cast.flatMap((member) => ("image" in member ? [] : [member])),
-    preparingCast: !!uploads.length,
+    given: named.flatMap((member) => (wantsSheet(member) ? [] : [ready(member)])),
+    preparingCast: !!queued.length,
+    pages: pages > 1 ? pages : undefined,
     versions: [],
     films: {},
     createdAt: Date.now(),
   });
-  if (uploads.length) {
+  if (queued.length) {
     try {
       const results = await Promise.allSettled(
-        uploads.map(async (member, index) => {
-          const { name, operation } = castRequests[index];
-          const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", {
+        queued.map(async (member, index) => {
+          const { operation } = castRequests[index];
+          const { requestId, look, outfit } = await post<{ requestId: string; look: string; outfit: string }>("/api/cast", {
             operation,
-            name,
-            look: "",
+            name: member.name,
+            look: member.look,
+            outfit: member.outfit ?? "",
             image: member.image,
           });
           patchProject(id, (p) => ({
             ...p,
-            castRequests: p.castRequests?.map((c, i) => (i === index ? { ...c, requestId, look } : c)),
+            castRequests: p.castRequests?.map((c, i) => (i === index ? { ...c, look, outfit, requestId } : c)),
           }));
-          return { name, look, requestId };
+          return { ...written({ ...member, look, outfit }), requestId };
         }),
       );
-      // The cast keeps the order it was chosen in, uploads and saved characters together.
+      // The cast keeps the order it was chosen in, whichever way each character was made.
       let next = 0;
-      const given = cast.flatMap((member) => {
-        if (!("image" in member)) return [member];
+      const given = named.flatMap((member) => {
+        if (!wantsSheet(member)) return [ready(member)];
         const result = results[next++];
         return result.status === "fulfilled" ? [result.value] : [];
       });
@@ -130,21 +147,25 @@ export async function startProject(
   await writeScript(id);
 }
 
+/** A scene's cast as the next scene is given it: everything written, and each finished design sheet. */
+function carried(source: Project) {
+  return (source.script?.characters ?? []).map((character, index) => {
+    const sheet = source.sheets?.[index];
+    const ready = sheet?.status === "ready" && sheet.url ? sheet : undefined;
+    return { ...written(character), requestId: ready?.requestId ?? "", url: ready?.url };
+  });
+}
+
 /**
- * Carries a scene's cast into a new one: every character with its look and voice, and its
- * design sheet where it has one, plus the style. As the `next` page it joins the scene's
- * series and the director is told the story so far; otherwise it is a new story with the
- * same cast. Either way it stops at the storyboard, so nothing is drawn until approved.
+ * Carries a scene's cast into a new one: every character as written, and its design sheet
+ * where it has one, plus the style. As the `next` page it joins the scene's series and the
+ * director is told the story so far; otherwise it is a new story with the same cast. Either
+ * way it stops at the storyboard, so nothing is drawn until approved.
  */
 export async function continueStory(sourceId: string, idea: string, next: boolean) {
   const source = getProject(sourceId);
   if (!source?.script || source.example) return;
   const id = uid();
-  const given = source.script.characters.map((character, index) => {
-    const sheet = source.sheets?.[index];
-    const ready = sheet?.status === "ready" && sheet.url ? sheet : undefined;
-    return { name: character.name, look: character.look, voice: character.voice, requestId: ready?.requestId ?? "", url: ready?.url };
-  });
   let series: Project["series"];
   let told: string | undefined;
   if (next) {
@@ -155,20 +176,88 @@ export async function continueStory(sourceId: string, idea: string, next: boolea
     series = { id: seriesId, page: Math.max(...pages.map((p) => p.series!.page)) + 1 };
     told = recap(pages.flatMap((p) => (p.script ? [p.script] : [])));
   }
+  // A page the story planned but never wrote is written from its plan.
+  const planned = series && source.story?.beats[series.page - 1];
   addProject({
     id,
-    idea: idea.trim() || "Continue the story.",
+    idea: idea.trim() || planned || "Continue the story.",
     style: source.style,
     customStyle: source.customStyle,
     review: true,
-    given,
+    given: carried(source),
     series,
     recap: told,
+    story: planned && !idea.trim() ? source.story : undefined,
     versions: [],
     films: {},
     createdAt: Date.now(),
   });
   await writeScript(id);
+}
+
+/**
+ * Writes the storyboard again around the cast as it stands, so a character added or changed
+ * on the storyboard is written into the panels. Only before the first page is drawn, while
+ * rewriting is free.
+ */
+export async function recast(projectId: string) {
+  const project = getProject(projectId);
+  if (!project?.script || !project.review || project.versions.length || locked(projectId)) return;
+  if (project.sheets?.some((sheet) => sheet?.status === "pending")) return;
+  patchProject(projectId, (p) => ({ ...p, given: carried(p).filter((character) => character.name) }));
+  await writeScript(projectId);
+}
+
+/**
+ * Writes the next page of a story planned ahead, as soon as the page before it has its
+ * script. Each page starts the one after it, so the whole story is storyboarded in order
+ * and every page knows what happened before it.
+ */
+async function nextPlannedPage(sourceId: string) {
+  const source = getProject(sourceId);
+  const story = source?.story;
+  if (!source?.script || !source.series || !story) return;
+  const page = source.series.page + 1;
+  const pages = seriesPages(getProjects(), source.series.id);
+  if (page > story.beats.length || pages.some((p) => p.series!.page >= page)) return;
+  const id = uid();
+  addProject(
+    {
+      id,
+      idea: story.beats[page - 1],
+      style: source.style,
+      customStyle: source.customStyle,
+      review: !story.draw,
+      given: carried(source),
+      series: { id: source.series.id, page },
+      recap: recap(pages.flatMap((p) => (p.script ? [p.script] : []))),
+      story,
+      versions: [],
+      films: {},
+      createdAt: Date.now(),
+    },
+    false,
+  );
+  await writeScript(id);
+}
+
+/** Waits until no page of a story has a design sheet on the way, so a page is never drawn without one. */
+async function castSettled(seriesId: string) {
+  for (let second = 0; second < 300; second++) {
+    const busy = seriesPages(getProjects(), seriesId).some(
+      (p) => p.preparingCast || p.sheets?.some((sheet) => sheet?.status === "pending"),
+    );
+    if (!busy) return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
+/** Gives a page the design sheets drawn on other pages of its story for the same characters. */
+function shareSheets(projectId: string) {
+  patchProject(projectId, (p) => {
+    const sheets = sharedSheets(p, getProjects());
+    return sheets === p.sheets ? p : { ...p, sheets };
+  });
 }
 
 /** The characters that have a finished design sheet, as the references sent with a draw. */
@@ -181,11 +270,8 @@ function designed(project: Project) {
 
 /** Fingerprint of what a page is drawn from, to tell when the storyboard has moved on. */
 export function drawKey(project: Project) {
-  // A voice is heard, not drawn, so changing one never makes the page out of date.
-  const drawn = project.script && {
-    ...project.script,
-    characters: project.script.characters.map((character) => ({ name: character.name, look: character.look })),
-  };
+  // A voice, a role or a personality is not drawn, so changing one never makes the page out of date.
+  const drawn = project.script && { ...project.script, characters: project.script.characters.map(drawnFields) };
   const text = JSON.stringify([drawn, designed(project)]);
   let hash = 5381;
   for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
@@ -204,33 +290,55 @@ export function editScript(projectId: string, change: (script: Script) => Script
 function setSheet(projectId: string, index: number, sheet: Sheet | null) {
   patchProject(projectId, (p) => {
     const sheets = Array.from({ length: p.script?.characters.length ?? 0 }, (_, i) => p.sheets?.[i] ?? null);
-    sheets[index] = sheet;
+    // A sheet keeps the record of what it was drawn from through every status it passes.
+    const was = sheets[index];
+    sheets[index] = sheet && !sheet.drawnFrom && was?.drawnFrom && was.requestId === sheet.requestId ? { ...sheet, drawnFrom: was.drawnFrom } : sheet;
     return { ...p, sheets };
   });
 }
 
 /**
- * Draws a character's design sheet, from their written look or from an uploaded picture.
- * With a picture, the server also rewrites the look to match it.
+ * The earlier sheet a redo is drawn from, when only the outfit has changed since: the body
+ * is as the sheet shows it, so the face is kept and the character is dressed again.
+ */
+export function keepsFace(project: Project, index: number) {
+  const character = project.script?.characters[index];
+  const sheet = project.sheets?.[index];
+  const outfit = character?.outfit?.trim() ?? "";
+  if (!character || sheet?.status !== "ready" || !sheet.url?.startsWith("https://") || !sheet.drawnFrom) return undefined;
+  return outfit && sheet.drawnFrom.look === character.look.trim() && sheet.drawnFrom.outfit !== outfit ? sheet.url : undefined;
+}
+
+/**
+ * Draws a character's design sheet, from their written look and outfit or from an uploaded
+ * picture. With a picture, the server also rewrites the look and outfit to match it.
  */
 export async function designCharacter(projectId: string, index: number, image?: string) {
-  const character = getProject(projectId)?.script?.characters[index];
-  if (!character || locked(projectId)) return;
+  const project = getProject(projectId);
+  const character = project?.script?.characters[index];
+  if (!project || !character || locked(projectId)) return;
   const guard = "design:" + projectId + ":" + index;
   if (tracking.has(guard)) return;
   tracking.add(guard);
+  const sheet = image ? undefined : keepsFace(project, index);
   setSheet(projectId, index, { requestId: "", status: "pending" });
   try {
-    const { requestId, look } = await post<{ requestId: string; look: string }>("/api/cast", {
+    const { requestId, look, outfit } = await post<{ requestId: string; look: string; outfit: string }>("/api/cast", {
       operation: crypto.randomUUID(),
       name: character.name.trim() || "Character",
-      look: character.look,
+      // A picture is read for the look and the outfit, and what it shows replaces what was written.
+      look: image ? "" : character.look,
+      outfit: image ? "" : (character.outfit ?? ""),
       image,
+      sheet,
     });
     if (image) {
-      editScript(projectId, (s) => ({ ...s, characters: s.characters.map((c, i) => (i === index ? { ...c, look } : c)) }));
+      editScript(projectId, (s) => ({
+        ...s,
+        characters: s.characters.map((c, i) => (i === index ? tidy({ ...c, look, outfit }) : c)),
+      }));
     }
-    setSheet(projectId, index, { requestId, status: "pending" });
+    setSheet(projectId, index, { requestId, status: "pending", drawnFrom: { look: look.trim(), outfit: outfit.trim() } });
     await trackSheet(projectId, index, requestId);
   } catch (error) {
     setSheet(projectId, index, { requestId: "", status: "failed", error: message(error) });
@@ -279,18 +387,29 @@ export async function approveStoryboard(projectId: string) {
 }
 
 export async function writeScript(projectId: string) {
-  const project = getProject(projectId);
+  let project = getProject(projectId);
   const key = `script:${projectId}`;
   if (!project || tracking.has(key)) return;
   tracking.add(key);
   patchProject(projectId, (p) => ({ ...p, error: undefined }));
   try {
     const given = project.given ?? [];
+    const cast = given.map(written);
+    if (project.pages && !project.story) {
+      // A story of several pages is planned first: what happens on each page.
+      const { beats } = await post<{ beats: string[] }>("/api/outline", { idea: project.idea, pages: project.pages, cast });
+      const draw = !getProject(projectId)?.review;
+      patchProject(projectId, (p) => ({ ...p, series: p.series ?? { id: uid(), page: 1 }, story: { idea: p.idea, beats, draw } }));
+      project = getProject(projectId) ?? project;
+    }
+    const at = project.series?.page ?? 0;
+    const story = project.story && at >= 1 && at <= project.story.beats.length ? project.story : undefined;
     const { script } = await post<{ script: Script }>("/api/script", {
-      idea: project.idea,
+      idea: story ? story.beats[at - 1] : project.idea,
       style: styleOf(project),
-      cast: given.map(({ name, look, voice }) => ({ name, look, voice })),
+      cast,
       previous: project.recap,
+      plan: story && { idea: story.idea, beats: story.beats, page: at },
     });
     // The user's characters lead the cast, so their sheets line up with the first entries.
     // A sheet carried over from an earlier scene is already drawn; an uploaded one is on its way.
@@ -299,16 +418,31 @@ export async function writeScript(projectId: string) {
       script,
       sheets: script.characters.map((_, i): Sheet | null => {
         const member = given[i];
-        if (member?.url) return { requestId: member.requestId, status: "ready", url: member.url };
-        return member?.requestId ? { requestId: member.requestId, status: "pending" } : null;
+        const drawnFrom = member && { look: member.look.trim(), outfit: member.outfit?.trim() ?? "" };
+        if (member?.url) return { requestId: member.requestId, status: "ready", url: member.url, drawnFrom };
+        return member?.requestId ? { requestId: member.requestId, status: "pending", drawnFrom } : null;
       }),
     }));
     const sheets = Promise.all(
       given.map((member, index) => (member.url || !member.requestId ? undefined : trackSheet(projectId, index, member.requestId))),
     );
+    // A story drawn in one go gets a design sheet for everyone on its first page, because
+    // a sheet is what keeps a character looking the same from page to page.
+    const designs =
+      story?.draw && at === 1 && !getProject(projectId)?.review
+        ? Promise.all(script.characters.map((_, index) => (given[index]?.requestId ? undefined : designCharacter(projectId, index))))
+        : undefined;
+    if (story) void nextPlannedPage(projectId);
     if (getProject(projectId)?.review) return;
     // The page waits for the design sheets, since it is drawn from them.
     await sheets;
+    await designs;
+    if (story && project.series) {
+      await castSettled(project.series.id);
+      shareSheets(projectId);
+    }
+    // A reload or a failed sheet in the meantime has put the page back on its storyboard.
+    if (getProject(projectId)?.review) return;
     if (getProject(projectId)?.sheets?.some((s) => s?.status === "failed")) {
       patchProject(projectId, (p) => ({ ...p, review: true }));
       return;
@@ -326,6 +460,7 @@ const uncertain = (e: unknown) =>
   !(e instanceof ApiError) || ["locked", "network", "timeout", "upstream_error", "error", "internal_error"].includes(e.code);
 
 export async function drawPage(projectId: string, note: string, instruction?: string) {
+  shareSheets(projectId);
   const project = getProject(projectId);
   if (!project?.script || project.example) return;
   const base = currentVersion(project);
@@ -391,8 +526,8 @@ export async function runPage(id: string, v: PageVersion) {
         });
         result.snapshot = edit.script;
         result.references = v.references?.filter((ref) => {
-          const look = script.characters.find((c) => c.name === ref.name)?.look;
-          return look !== undefined && edit.script.characters.some((c) => c.name === ref.name && c.look === look);
+          const before = script.characters.find((c) => c.name === ref.name);
+          return !!before && edit.script.characters.some((c) => c.name === ref.name && appearance(c) === appearance(before));
         });
         result.changed = edit.changed;
         result.warning = edit.warning;
@@ -839,9 +974,12 @@ export function resume(id: string) {
         ...g,
         preparingCast: false,
         review: true,
-        given: g.castRequests?.flatMap((c) =>
-          c.requestId && c.look ? [{ requestId: c.requestId, look: c.look, name: c.name }] : [],
-        ),
+        given: [
+          ...(g.given ?? []),
+          ...(g.castRequests ?? []).flatMap((c) =>
+            c.requestId && c.look ? [{ ...written({ ...c, look: c.look }), requestId: c.requestId }] : [],
+          ),
+        ],
         error:
           "Upload interrupted. Continue to review the characters that were accepted. Reattach missing pictures in the storyboard.",
       }));
@@ -853,6 +991,7 @@ export function resume(id: string) {
     // the storyboard instead of silently purchasing a page or hanging.
     patchProject(id, (g) => ({ ...g, review: true }));
   }
+  shareSheets(id);
   p.sheets?.forEach((s, i) => {
     if (s?.status === "pending" && s.requestId) void trackSheet(id, i, s.requestId);
     else if (s?.status === "pending" && !tracking.has("design:" + id + ":" + i)) setSheet(id, i, null);

@@ -50,7 +50,8 @@ export async function shareLink(project: Project) {
   const shared: Shared = {
     title: script.title,
     logline: script.logline,
-    idea: project.idea,
+    // A link carries its data in the URL, so a long telling is cut to its opening.
+    idea: project.idea.slice(0, 600),
     style: project.style,
     pageUrl: version.url,
     filmUrl: take?.url,
