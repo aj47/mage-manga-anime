@@ -16,6 +16,7 @@ import {
 } from "@/lib/client/actions";
 import { ask } from "@/lib/client/confirm";
 import { currentVersion, openProject } from "@/lib/client/store";
+import { Elapsed } from "./Elapsed";
 import { DEFAULT_FILM_OPTIONS, draftOptions, filmModel, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
 import type { Project } from "@/lib/types";
 
@@ -60,6 +61,13 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   const final = pagesToAnimate(pages);
   // Films that stopped on their shot review can be sent to render together.
   const held = pagesWaiting(pages);
+  // What is being animated across the whole story, so the open page is not mistaken for all of it.
+  const filming = pages.flatMap((p) => {
+    const version = currentVersion(p);
+    const film = version && p.films[version.id];
+    return film && (film.status === "pending" || film.repaint) ? [{ page: p.series?.page ?? 0, film }] : [];
+  });
+  const started = Math.min(...filming.map((f) => f.film.createdAt));
   const drafts = isDraft(options) ? [] : pagesToAnimate(pages, true);
   const animateAll = async (draft: boolean) => {
     const list = draft ? drafts : final;
@@ -145,6 +153,16 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
                     <span className="grid size-full place-items-center font-display text-3xl text-fog/50">{index + 1}</span>
                   )}
                   {page && !page.script && !page.error && <span className="inking absolute inset-0 opacity-30" />}
+                  {page && filming.some((f) => f.page === index + 1) && (
+                    <span className="absolute inset-0 grid place-items-center bg-ink/55">
+                      <span className="size-2.5 animate-pulse rounded-full bg-seal" />
+                    </span>
+                  )}
+                  {page && filmOf(page) && !filming.some((f) => f.page === index + 1) && (
+                    <span className="absolute bottom-1 right-1 grid size-5 place-items-center rounded-full bg-ink/85 text-paper">
+                      <Play className="size-2.5" fill="currentColor" />
+                    </span>
+                  )}
                 </span>
                 <span className="mt-1.5 block truncate text-xs text-paper/90">Page {index + 1}</span>
                 <span className="block truncate text-[11px] text-fog">{page ? stateOf(page) : "Planned"}</span>
@@ -153,6 +171,20 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
           );
         })}
       </ol>
+      {filming.length > 0 && (
+        <p role="status" className="mt-2 flex flex-wrap items-center gap-x-2 rounded-lg border border-seal/40 bg-seal/10 px-3 py-2 text-sm">
+          <span className="size-2 animate-pulse rounded-full bg-seal" />
+          <b className="font-medium">
+            {filming.length === 1
+              ? `Animating page ${filming[0].page}`
+              : `Animating ${filming.length} pages at once: ${filming.map((f) => f.page).join(", ")}`}
+          </b>
+          <span className="text-fog">
+            <Elapsed since={started} /> · {films.length} of {drawn.length} films ready
+            {held.length > 0 && ` · ${held.length} waiting on a shot review`}. Each page shows its own progress when you open it.
+          </span>
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
         {drawn.length > 1 && (
           <button
