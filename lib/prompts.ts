@@ -73,7 +73,10 @@ export function keyframePrompt(
   return `This manga page has ${script.panels.length} panels, read left to right, top to bottom. Take panel ${index + 1} (${panel.shot}: ${panel.description}) and redraw only that panel as one finished frame from a high-budget anime: ${style.anime}.
 ${frame} Draw it the way an anime studio would: clean, even line art, flat cel shading with simple two-tone shadows, a detailed painted background and cinematic lighting. No hatching, no screentone, no speed lines, no ink texture.
 No text of any kind: no speech bubbles, no sound effects, no captions, no panel border.
-This frame will be animated, so draw the scene and the characters in their pose, and leave out anything that only exists for an instant: no water splashes or spray, no flying debris, sparks or shattering glass, no dust or smoke puffs, no impact flashes, no motion blur. The animators add those. Steady weather and light stay: falling rain, clouds, glow, lit signs.
+This frame will be animated, so draw states, not moments. Draw what stays true for the whole shot: the place, the light, the weather in the air, the characters in their pose, and lasting conditions such as wet hair, soaked clothes, a flushed face or dirt on skin. Leave out every individual thing that is mid-motion or would move a moment later, because anything drawn here stays frozen in the film:
+- on characters: no water droplets or streaks on skin, no tears, sweat beads, drool or blood drips. Show wet skin as an even sheen instead.
+- around them: no splashes or spray, no flying debris, sparks or shattering glass, no dust or smoke puffs, no impact flashes, no motion blur, no objects hanging in mid-air.
+The animators add all of those. Falling rain or snow in the air, clouds, glow and lit signs stay.
 Character colours:
 ${script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n")}${
     designed.length
