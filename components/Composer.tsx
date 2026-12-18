@@ -17,7 +17,7 @@ import { characterKey, IDEA_MAX, MAX_PAGES, savedCharacters } from "@/lib/series
 import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
-export function Composer({ recents, preview }: { recents: Project[]; preview?: boolean }) {
+export function Composer({ recents, preview, mock }: { recents: Project[]; preview?: boolean; mock?: boolean }) {
   // "Make your own" on a shared page arrives here with that page's idea and style filled in.
   const [idea, setIdea] = useState(() => new URLSearchParams(location.search).get("idea")?.slice(0, IDEA_MAX) ?? "");
   const [style, setStyle] = useState<string>(() => {
@@ -51,7 +51,10 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
   const stats = outcomes(recents);
   // Characters from earlier scenes that have a design sheet can be cast again as they are.
   const { forgotten } = useStore();
-  const saved = savedCharacters(recents, 8, forgotten).filter((c) => !cast.some((m) => isSaved(m) && m.url === c.url));
+  // A sheet from a test-mode scene is a sample picture, so it is only offered again in test mode.
+  const saved = savedCharacters(recents, 8, forgotten).filter(
+    (c) => (mock || c.url.startsWith("https://")) && !cast.some((m) => isSaved(m) && m.url === c.url),
+  );
   const sheets = cast.filter(wantsSheet).length;
   const ready = !preview && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
   const pageGems = style === "custom" ? GEMS.edit : GEMS.page;

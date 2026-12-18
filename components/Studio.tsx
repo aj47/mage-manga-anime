@@ -52,7 +52,6 @@ export function Studio() {
           <span className="text-xs text-fog">コマ</span>
         </button>
         <div className="flex items-center gap-4">
-          {mock && <span className="text-xs text-fog">Mock · fixed results</span>}
           {preview && <span className="text-sm text-fog">View only</span>}
           {balance !== null && (
             <span className="text-sm text-fog" title="Remaining estimated shared demo allowance">
@@ -71,13 +70,20 @@ export function Studio() {
           )}
         </div>
       </header>
+      {mock && (
+        // Said loudly, because a sample comic that ignores the prompt looks like a bug.
+        <p role="status" className="mx-auto mb-2 w-fit max-w-[92vw] rounded-full border border-seal/50 bg-seal/10 px-4 py-1.5 text-center text-sm">
+          <b className="font-medium text-seal">Test mode.</b> Every page is the same sample comic with its own cast, whatever
+          you write, and nothing is spent. Restart the server without MAGE_MOCK=1 to draw from your prompt.
+        </p>
+      )}
       {unsaved && (
         <p role="alert" className="mx-auto bg-orange-900 p-2 text-sm">
           Browser storage is full or unavailable. Download your work before closing this tab.
         </p>
       )}
       {hydrated &&
-        (project ? <Workspace key={project.id} project={project} /> : <Composer recents={projects} preview={preview} />)}
+        (project ? <Workspace key={project.id} project={project} /> : <Composer recents={projects} preview={preview} mock={mock} />)}
       <AccessDialog />
     </>
   );
