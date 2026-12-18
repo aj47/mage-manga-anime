@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
-import { useState } from "react";
-import { continueStory } from "@/lib/client/actions";
+import { ArrowRight, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { continueStory, suggestNext } from "@/lib/client/actions";
 import { useStore } from "@/lib/client/store";
 import { IDEA_MAX, seriesPages } from "@/lib/series";
 import type { Project } from "@/lib/types";
@@ -22,9 +22,59 @@ export function ContinuePanel({ project }: { project: Project }) {
   const page = last + 1;
   // A story planned ahead already says what this page holds.
   const planned = project.story?.beats[page - 1];
+  // The director suggests where the story could go, from the last page of the story only:
+  // an earlier page already has its next one.
+  const suggest = !planned && (project.series?.page ?? 1) === last;
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (suggest) void suggestNext(project.id);
+  }, [project.id, suggest]);
+  const ideas = suggest ? project.suggestions : [];
   return (
     <section aria-label="Continue with this cast" className="mt-4 rounded-xl border border-ash p-3 text-sm">
       <h2 className="text-fog">Keep going with {cast.map((c) => c.name).join(", ")}</h2>
+      {ideas === undefined ? (
+        <p className="mt-2 flex items-center gap-2 text-xs text-fog">
+          <span className="size-1.5 animate-pulse rounded-full bg-seal" /> The director is thinking of what could happen next
+        </p>
+      ) : (
+        ideas.length > 0 && (
+          <div className="mt-2">
+            <p className="flex items-center justify-between gap-2 text-xs text-fog">
+              What could happen next. Pick one to edit, or write your own.
+              <button
+                type="button"
+                disabled={asking}
+                title="Ask the director for three different ideas. Free."
+                onClick={async () => {
+                  setAsking(true);
+                  await suggestNext(project.id, true);
+                  setAsking(false);
+                }}
+                className="flex shrink-0 items-center gap-1 transition enabled:hover:text-paper disabled:opacity-50"
+              >
+                <RefreshCw className={`size-3 ${asking ? "animate-spin" : ""}`} /> Other ideas
+              </button>
+            </p>
+            <ul className="mt-1.5 grid gap-1.5">
+              {ideas.map((suggestion) => (
+                <li key={suggestion}>
+                  <button
+                    type="button"
+                    aria-pressed={idea === suggestion}
+                    onClick={() => setIdea(suggestion)}
+                    className={`w-full rounded-lg border bg-coal px-3 py-2 text-left leading-snug transition ${
+                      idea === suggestion ? "border-paper text-paper" : "border-ash text-paper/85 hover:border-fog"
+                    }`}
+                  >
+                    {suggestion}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      )}
       <form
         className="mt-2 flex flex-wrap items-center gap-2"
         onSubmit={(event) => {

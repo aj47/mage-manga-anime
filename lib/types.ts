@@ -196,6 +196,8 @@ export interface Project {
    * page, and whether pages are drawn as they are written or wait on their storyboards.
    */
   story?: { idea: string; beats: string[]; draw: boolean };
+  /** Ways the story could go on from this page, written by the director once the page is drawn. */
+  suggestions?: string[];
   /** Design sheets, in the same order as `script.characters`. */
   sheets?: (Sheet | null)[];
   versions: PageVersion[];

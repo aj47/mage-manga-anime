@@ -231,3 +231,21 @@ test("a story of three pages: one plan, a sheet per character, every page writte
   assert.match(pages[0].idea, /^A courier outruns a storm\./);
   assert.equal(pages[1].idea, beats[1]);
 });
+
+test("the director offers three ways on from a finished page, and different ones when asked again", async (t) => {
+  Object.assign(process.env, director);
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    asked.push(JSON.parse(String(init.body)).messages[1].content);
+    return reply({ next: ["Kaede follows Mr. Oda inside to hear the reply.", "Hakuro returns, and this time he wants the old man.", "Kaede and Mr. Oda share tea as the rain stops.", "A fourth that is dropped."] });
+  });
+  const { POST } = await import("../app/api/next/route");
+  const response = await POST(request({ script, previous: "Page 1: she took the letter.", avoid: ["She goes home."] }));
+  const { next } = (await response.json()) as { next: string[] };
+  assert.equal(next.length, 3);
+  assert.match(asked[0], /The story before this page:\nPage 1: she took the letter\./);
+  assert.ok(asked[0].includes(script.panels.at(-1)!.description));
+  assert.match(asked[0], /Already offered, so propose different ones: \["She goes home\."\]/);
+  // What a character looks like is no help in deciding what happens next.
+  assert.ok(!asked[0].includes(kaede.look));
+});

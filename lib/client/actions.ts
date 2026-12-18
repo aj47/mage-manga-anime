@@ -196,6 +196,30 @@ export async function continueStory(sourceId: string, idea: string, next: boolea
 }
 
 /**
+ * Asks the director for three ways the story could go on from this page. Free. With `more`,
+ * the ones already shown are replaced by different ones.
+ */
+export async function suggestNext(projectId: string, more = false) {
+  const project = getProject(projectId);
+  const key = "next:" + projectId;
+  if (!project?.script || locked(projectId) || tracking.has(key) || (project.suggestions && !more)) return;
+  tracking.add(key);
+  try {
+    const { next } = await post<{ next: string[] }>("/api/next", {
+      script: currentVersion(project)?.snapshot ?? project.script,
+      previous: project.recap,
+      avoid: project.suggestions ?? [],
+    });
+    patchProject(projectId, (p) => ({ ...p, suggestions: next }));
+  } catch {
+    // Suggestions are a help, not a step: without them the box still takes any idea.
+    patchProject(projectId, (p) => ({ ...p, suggestions: p.suggestions ?? [] }));
+  } finally {
+    tracking.delete(key);
+  }
+}
+
+/**
  * Writes the storyboard again around the cast as it stands, so a character added or changed
  * on the storyboard is written into the panels. Only before the first page is drawn, while
  * rewriting is free.

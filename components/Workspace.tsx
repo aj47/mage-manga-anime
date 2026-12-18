@@ -25,7 +25,7 @@ import { GALLERY } from "@/lib/gallery";
 import { seriesPages } from "@/lib/series";
 import { getStyle } from "@/lib/styles";
 import { subtitleCues } from "@/lib/subtitles";
-import type { Project } from "@/lib/types";
+import type { Project, Script } from "@/lib/types";
 import { CastEditor } from "./CastEditor";
 import { ContinuePanel } from "./ContinuePanel";
 import { ExportPanel } from "./ExportPanel";
@@ -73,6 +73,8 @@ export function Workspace({ project }: { project: Project }) {
   const pages = seriesPages(projects, project.series?.id);
   const [editing, setEditing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
+  // The cast and storyboard are what the page was drawn from, so they are shown, not tucked away.
+  const [boardOpen, setBoardOpen] = useState(true);
   // A saved example: explore the page, film, shot plan and check, but generate nothing.
   const locked = !!project.example;
   const version = currentVersion(project);
@@ -150,6 +152,19 @@ export function Workspace({ project }: { project: Project }) {
         <p className="mt-4 line-clamp-4 max-w-2xl text-lg text-fog">
           {script?.logline ?? (project.pages && !project.story ? `Planning ${project.pages} pages. ` : "") + project.idea}
         </p>
+        {script && (
+          <Steps
+            project={project}
+            script={script}
+            page={drawing ? "Drawing" : page ? "Drawn" : reviewing ? "Next" : "Waiting"}
+            film={take?.url ? "Ready" : film?.status === "pending" ? "Rendering" : film?.status === "review" ? "Shots to review" : "Not yet"}
+            onOpen={(id) => {
+              setBoardOpen(true);
+              // After the section has opened, so there is somewhere to scroll to.
+              requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+            }}
+          />
+        )}
         {locked && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ash bg-coal px-4 py-3 text-sm">
             <p className="min-w-0 flex-1 basis-72 text-fog">
@@ -389,7 +404,7 @@ export function Workspace({ project }: { project: Project }) {
 
       {reviewing ? (
         <section aria-label="Storyboard" className="lg:col-start-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div id="cast" className="flex scroll-mt-6 flex-wrap items-center justify-between gap-2">
             <h2 className={heading}>Cast</h2>
             <button
               type="button"
@@ -408,7 +423,7 @@ export function Workspace({ project }: { project: Project }) {
           <div className="mt-3">
             <CastEditor project={project} />
           </div>
-          <h2 className={`${heading} mt-8`}>Storyboard</h2>
+          <h2 id="storyboard" className={`${heading} mt-8 scroll-mt-6`}>Storyboard</h2>
           <div className="mt-3">
             <StoryboardEditor project={project} />
           </div>
@@ -482,7 +497,11 @@ export function Workspace({ project }: { project: Project }) {
           {page?.url && script && !locked && <ContinuePanel project={project} />}
 
           {script && (
-            <details className="group mt-8 border-t border-ash pt-4">
+            <details
+              open={boardOpen}
+              onToggle={(event) => setBoardOpen(event.currentTarget.open)}
+              className="group mt-8 border-t border-ash pt-4"
+            >
               <summary className={`${heading} cursor-pointer list-none transition hover:text-paper`}>
                 Cast and storyboard <span className="group-open:hidden">+</span>
                 <span className="hidden group-open:inline">−</span>
@@ -511,10 +530,12 @@ export function Workspace({ project }: { project: Project }) {
                   </button>
                 )}
               </p>
-              <div className="mt-4">
+              <h3 id="cast" className={`${heading} mt-5 scroll-mt-6`}>Cast</h3>
+              <div className="mt-3">
                 <CastEditor project={project} />
               </div>
-              <div className="mt-4">
+              <h3 id="storyboard" className={`${heading} mt-8 scroll-mt-6`}>Storyboard</h3>
+              <div className="mt-3">
                 <StoryboardEditor project={project} />
               </div>
             </details>
@@ -522,5 +543,80 @@ export function Workspace({ project }: { project: Project }) {
         </section>
       )}
     </main>
+  );
+}
+
+/**
+ * The order a scene is made in, with where each step stands: the cast and the storyboard are
+ * written first, the page is drawn from them, and the film is made from the page. The first
+ * two open their part of the page.
+ */
+function Steps({
+  project,
+  script,
+  page,
+  film,
+  onOpen,
+}: {
+  project: Project;
+  script: Script;
+  page: string;
+  film: string;
+  onOpen: (id: "cast" | "storyboard") => void;
+}) {
+  const sheets = project.sheets ?? [];
+  const designing = sheets.some((sheet) => sheet?.status === "pending");
+  const designed = sheets.filter((sheet) => sheet?.status === "ready").length;
+  const step = "flex items-center gap-2 rounded-full border border-ash py-1 pl-1 pr-3 text-left text-xs transition";
+  const number = "grid size-5 shrink-0 place-items-center rounded-full bg-ash text-[11px] text-paper";
+  const done = (state: string) => state === "Drawn" || state === "Ready";
+  return (
+    <ol aria-label="How this scene is made" className="mt-4 flex flex-wrap items-center gap-1.5">
+      <li>
+        <button type="button" title="Open the cast" onClick={() => onOpen("cast")} className={`${step} hover:border-fog`}>
+          <span className={number}>1</span>
+          <span className="flex -space-x-1.5">
+            {script.characters.map((character, index) => {
+              const url = sheets[index]?.url;
+              return url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={index} src={url} alt="" className="size-5 rounded-full border border-ink object-cover object-right" />
+              ) : (
+                <span key={index} className="grid size-5 place-items-center rounded-full border border-ink bg-ash text-[10px] text-fog">
+                  {character.name.slice(0, 1).toUpperCase()}
+                </span>
+              );
+            })}
+          </span>
+          <span>
+            <b className="font-medium text-paper">Cast</b>{" "}
+            <span className="text-fog">
+              {designing ? "designing" : designed ? `${designed} of ${script.characters.length} with a sheet` : script.characters.length}
+            </span>
+          </span>
+        </button>
+      </li>
+      <li>
+        <button type="button" title="Open the storyboard" onClick={() => onOpen("storyboard")} className={`${step} hover:border-fog`}>
+          <span className={number}>2</span>
+          <span>
+            <b className="font-medium text-paper">Storyboard</b> <span className="text-fog">{script.panels.length} panels</span>
+          </span>
+        </button>
+      </li>
+      {(
+        [
+          ["Page", page],
+          ["Film", film],
+        ] as const
+      ).map(([name, state], index) => (
+        <li key={name} className={`${step} ${done(state) ? "" : "border-dashed"}`}>
+          <span className={number}>{index + 3}</span>
+          <span>
+            <b className={`font-medium ${done(state) ? "text-paper" : "text-fog"}`}>{name}</b> <span className="text-fog">{state.toLowerCase()}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }

@@ -204,6 +204,57 @@ export async function planStory(idea: string, pages: number, cast: Character[] =
   throw lastError;
 }
 
+const NEXT_SYSTEM = `You are a veteran manga editor. A page of a manga has just been finished. Propose three different ways the next page could go, for the author to pick from.
+
+Return only a JSON object, no markdown fence: {"next": [string, string, string]}
+
+Rules:
+- Each is one sentence of at most 24 words that says what happens: who does what, where, and what changes.
+- Each picks up from the moment this page ends and does not retell it.
+- Make the three clearly different: first the most natural continuation, then a complication or a surprise, then a quieter moment between the characters.
+- Use the characters' names and stay true to their roles and personalities. A new character or place is welcome when it serves the story.
+- Do not use real people, existing franchises or their characters. Write in English.`;
+
+/**
+ * Three ways the story could go on from a finished page, for the user to pick or rewrite.
+ * `previous` is the story before this page, and `avoid` holds ideas already offered.
+ */
+export async function suggestNext(script: Script, previous?: string, avoid: string[] = []): Promise<string[]> {
+  if (process.env.MAGE_MOCK === "1") {
+    const lead = script.characters[0]?.name ?? "She";
+    return [
+      `${lead} follows the trail one street further and finds who sent the letter.`,
+      `A stranger steps out of the rain and claims the letter was never meant to arrive.`,
+      `${lead} sits out the storm under an awning and reads the reply.`,
+    ];
+  }
+  const page = {
+    title: script.title,
+    logline: script.logline,
+    setting: script.setting,
+    characters: script.characters.map(({ name, role, personality }) => tidy({ name, look: "", role, personality })).map(({ name, role, personality }) => ({ name, role, personality })),
+    panels: script.panels.map((panel) => ({ description: panel.description, dialogue: panel.dialogue })),
+  };
+  const user = `${previous ? `The story before this page:\n${previous}\n\n` : ""}The page just finished:\n${JSON.stringify(page)}${
+    avoid.length ? `\n\nAlready offered, so propose different ones: ${JSON.stringify(avoid)}` : ""
+  }`;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const reply = parseJson(await chat(NEXT_SYSTEM, user, 800, process.env.DIRECTOR_SCRIPT_MODEL || undefined)) as { next?: unknown };
+      return z
+        .array(z.string().trim().min(8))
+        .min(2)
+        .parse(reply.next)
+        .slice(0, 3)
+        .map((idea) => idea.slice(0, 300));
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 /**
  * Gives a voice to every character the script left without one. A faster script model
  * tends to skip the field, and a film voices a character from this description alone, so
