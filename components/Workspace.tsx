@@ -10,6 +10,7 @@ import {
   recast,
   remixExample,
   resume,
+  revisePage,
   writeScript,
   reusableFrames,
   runPage,
@@ -126,7 +127,9 @@ export function Workspace({ project }: { project: Project }) {
     if (text.length < 2 || !page) return;
     setInstruction("");
     setTarget(null);
-    if (!target) return void drawPage(project.id, text, text);
+    // A note on the whole page may be about the story or about the drawing: the director reads
+    // it and either rewrites the storyboard or sends it to be painted. A panel is always painted.
+    if (!target) return void revisePage(project.id, text);
     const where = `${describeBox(target.box)}, panel ${target.index + 1} in reading order`;
     void drawPage(project.id, `Panel ${target.index + 1}: ${text}`, `In ${where}: ${text}`);
   };
@@ -229,6 +232,12 @@ export function Workspace({ project }: { project: Project }) {
             </div>
           )}
           {page?.warning && <p className="mt-3 text-sm text-orange-300">{page.warning}</p>}
+          {page?.routed === "story" && (
+            <p className="mt-3 text-sm text-fog">
+              <b className="font-medium text-paper">Story note.</b> The storyboard was rewritten and this page drawn from it.
+              The page before it is in the versions below.
+            </p>
+          )}
           {project.error && !firstDrawFailed && (
             <p className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-seal/40 bg-seal/10 px-3.5 py-2.5 text-sm">
               {project.error}
@@ -288,15 +297,19 @@ export function Workspace({ project }: { project: Project }) {
                   onFocus={() => {
                     if (take?.url) setEditing(true);
                   }}
-                  placeholder={target ? `Change panel ${target.index + 1}` : "Describe a change, or click a panel"}
-                  aria-label="Describe a change to the page"
+                  placeholder={target ? `Change panel ${target.index + 1}` : "A note on the story or the drawing, or click a panel"}
+                  aria-label="Give a note on the page"
                   className="min-w-0 flex-1 bg-transparent py-1.5 pl-3 outline-none placeholder:text-fog/60 disabled:opacity-50"
                 />
                 <button
                   type="submit"
                   disabled={!page || instruction.trim().length < 2}
                   aria-label="Apply change"
-                  title={`Redraws the page with your change, about ${GEMS.edit} gems`}
+                  title={
+                    target
+                      ? `Repaints this panel, about ${GEMS.edit} gems`
+                      : `A note on how something looks is painted into the page. A note on what happens rewrites the storyboard and draws the page again. About ${GEMS.edit} gems either way.`
+                  }
                   className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
                 >
                   <ArrowUp className="size-4" />

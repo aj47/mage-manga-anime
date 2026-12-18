@@ -74,6 +74,13 @@ export interface Sheet {
 }
 
 export interface PageVersion {
+  /**
+   * A note on the page that has not been read yet: the director decides whether it asks for
+   * a repaint of the drawing or a rewrite of the story.
+   */
+  revise?: string;
+  /** What the note turned out to ask for. A story note is drawn fresh from a rewritten storyboard. */
+  routed?: "drawing" | "story";
   readyAt?: number;
   operation?: string;
   source?: string;

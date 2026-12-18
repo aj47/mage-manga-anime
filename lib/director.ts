@@ -44,10 +44,8 @@ async function chat(system: string, user: string | Part[], maxTokens: number, mo
   return text.trim();
 }
 
-const SCRIPT_SYSTEM = `You are a veteran manga editor. Turn the user's idea into the script for ONE manga page that will also be adapted into a short anime clip.
-
-Return only a JSON object, no markdown fence, with this shape:
-{
+/** The shape of a page script, as the director is shown it. */
+const SCRIPT_SHAPE = `{
   "title": string,            // 2 to 5 words
   "logline": string,          // one sentence
   "setting": string,          // place, time of day, weather, mood, in one or two sentences
@@ -63,10 +61,10 @@ Return only a JSON object, no markdown fence, with this shape:
       "motion": string        // how this panel moves as an anime shot: camera move plus subject action, one sentence
     }
   ]
-}
+}`;
 
-Rules:
-- The page tells one small complete beat: set-up, turn, pay-off. The last panel is the strongest image.
+/** The rules every page script follows, whether it is written from an idea or rewritten from a note. */
+const SCRIPT_RULES = `- The page tells one small complete beat: set-up, turn, pay-off. The last panel is the strongest image. When the author says this page only sets up something that pays off later, hold the pay-off back and end on an image that pulls the reader on.
 - Vary the framing from panel to panel. Open wide, use at least one close-up.
 - Each character's "look" is their body and face, fixed and specific enough that an artist can redraw them identically: apparent age, build, hair style and colour, eyes, skin, one distinguishing feature. Name colours even though the page may be black and white, because the anime is in colour.
 - Each character's "outfit" is what they wear and carry, with its colours.
@@ -78,11 +76,70 @@ Rules:
 - The idea may be one line or a long, detailed brief. A detailed idea is followed, not paraphrased: keep its events in their order, its names, the looks it describes and the dialogue it gives, shortened only as far as the limits above need. Leave out what cannot fit on one page rather than cramming it in.
 - Write everything in English.`;
 
+const SCRIPT_SYSTEM = `You are a veteran manga editor. Turn the user's idea into the script for ONE manga page that will also be adapted into a short anime clip.
+
+Return only a JSON object, no markdown fence, with this shape:
+${SCRIPT_SHAPE}
+
+Rules:
+${SCRIPT_RULES}`;
+
+const REVISE_SYSTEM = `You are a veteran manga editor. An author has a finished manga page and gives you a note on it. You are given the page's script and the note. First decide what kind of note it is.
+
+"drawing": the note changes how something on the page looks while every panel keeps its moment and its words. An artist could do it by repainting part of the page: a colour, an outfit, a hairstyle, an expression, a prop added or taken away, the framing of one panel, the weather or time of day, a redrawn hand, the wording of one bubble.
+
+"story": the note changes what happens, when it happens, what is said or what the page is about. Notes about pacing, suspense, set-up, hints, pay-off, tone, the order of events, revealing something later or earlier, adding or cutting a beat, giving a character more to do, or an ending that lands differently are story notes. Repainting cannot do these, because the panels and the dialogue have to change together.
+
+When unsure, choose "story" if following the note would leave any panel or line of dialogue no longer making sense.
+
+For a drawing note, return only: {"kind": "drawing"}
+
+For a story note, rewrite the page so it does what the note asks, and return only: {"kind": "story", "script": <the rewritten script>}
+The script has this shape:
+${SCRIPT_SHAPE}
+
+Rewriting rules:
+- Do what the note asks, fully. If it says something should not be shown yet, it appears in no panel, no dialogue and no sound effect.
+- Keep what the note does not touch: the cast with their exact names and fields, the setting, the tone, and any panel that still works.
+- Every panel and every line must make sense with the new events. Never leave a line that reacts to something no longer on the page.
+${SCRIPT_RULES}`;
+
 function parseJson(text: string) {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("Director did not return JSON.");
   return JSON.parse(text.slice(start, end + 1));
+}
+
+/**
+ * Reads the author's note on a finished page and decides what it asks for. A note about how
+ * something looks is left to the image model, which repaints the page. A note about what
+ * happens cannot be painted over: the storyboard is rewritten, and the page is drawn again
+ * from it. `previous` is the story before this page.
+ */
+export async function reviseScript(
+  script: Script,
+  note: string,
+  previous?: string,
+): Promise<{ kind: "drawing" } | { kind: "story"; script: Script }> {
+  if (process.env.MAGE_MOCK === "1") return { kind: "drawing" };
+  const user = `${previous ? `The story before this page:\n${previous}\n\n` : ""}The page's script:\n${JSON.stringify(script)}\n\nThe author's note: ${note}`;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const reply = parseJson(await chat(REVISE_SYSTEM, user, 4500)) as { kind?: unknown; script?: unknown };
+      if (reply.kind === "drawing") return { kind: "drawing" };
+      const revised = ScriptSchema.parse(castFrom(reply.script));
+      // The cast is kept exactly as it was, so design sheets and voices still belong to it.
+      // Someone the rewrite brings in joins after them.
+      const known = new Set(script.characters.map((c) => c.name));
+      const characters = [...script.characters, ...revised.characters.filter((c) => !known.has(c.name))].slice(0, 4);
+      return { kind: "story", script: await withVoices({ ...revised, characters }) };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 /** A page of a story planned ahead: the user's own telling, every page's beat, and which page this is. */

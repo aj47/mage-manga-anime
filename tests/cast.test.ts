@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fixture from "../bakeoff/script.json";
 import { appearance, drawn, fill, tidy } from "../lib/cast";
-import { drawKey, keepsFace, startProject, suggestNext, wantsSheet } from "../lib/client/actions";
+import { drawKey, keepsFace, revisePage, startProject, suggestNext, wantsSheet } from "../lib/client/actions";
 import { addProject, getProject, getProjects, patchProject } from "../lib/client/store";
 import { keyframePrompt, pagePrompt, sheetPrompt } from "../lib/prompts";
 import { IDEA_MAX, seriesPages, sharedSheets } from "../lib/series";
@@ -278,4 +278,60 @@ test("each version of a page gets its own suggestions, asked for once", async (t
   await suggestNext("ideas");
   assert.equal(sent.length, 3);
   assert.deepEqual(getProject("ideas")!.ideas, { v1: ["idea 1a", "idea 1b"], v2: ["idea 3a", "idea 3b"] });
+});
+
+test("a note about the story rewrites the storyboard and draws a new page; a note about the drawing repaints it", async (t) => {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem: () => {} } });
+  Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+  t.mock.method(globalThis, "setTimeout", (fn: () => void) => queueMicrotask(fn));
+  const rewritten: Script = { ...script, logline: "No budgies yet.", panels: script.panels.slice(0, 4) };
+  const pages: { script: Script; edit?: { imageUrl: string; instruction: string }; sheets: { name: string }[] }[] = [];
+  const order: string[] = [];
+  let seq = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (url.startsWith("/api/jobs/")) return Response.json({ status: "completed", gems: 180, url: "https://cdn.mage.space/" + url.split("/").at(-1) });
+    order.push(url);
+    if (url === "/api/revise") {
+      return Response.json(/suspense/.test(body.instruction) ? { kind: "story", script: rewritten } : { kind: "drawing" });
+    }
+    if (url === "/api/reconcile") return Response.json({ script: body.script, changed: [1] });
+    assert.equal(url, "/api/page");
+    pages.push(body);
+    return Response.json({ requestId: "job-" + ++seq });
+  });
+  const sheet = { requestId: "s", status: "ready" as const, url: "https://cdn.mage.space/sheet.png" };
+  addProject({
+    id: "notes",
+    idea: "x",
+    style: "shonen",
+    script,
+    sheets: [sheet, null, null],
+    versions: [{ id: "v1", snapshot: script, note: "First draft", requestId: "old", status: "ready", url: "https://cdn.mage.space/v1.jpg", createdAt: 1, references: [{ name: kaede.name, url: sheet.url }] }],
+    currentVersionId: "v1",
+    films: {},
+    createdAt: 1,
+  });
+
+  await revisePage("notes", "build suspense, do not show them yet");
+  let project = getProject("notes")!;
+  // The director is asked first. The page is then a fresh draw from the new storyboard, with
+  // the design sheets, and is not an edit of the old picture.
+  assert.deepEqual(order, ["/api/revise", "/api/page"]);
+  assert.equal(pages[0].edit, undefined);
+  assert.equal(pages[0].script.logline, "No budgies yet.");
+  assert.deepEqual(pages[0].sheets.map((s) => s.name), [kaede.name]);
+  assert.equal(project.script!.panels.length, 4);
+  const story = project.versions.at(-1)!;
+  assert.deepEqual([story.routed, story.status, story.snapshot!.logline, story.source], ["story", "ready", "No budgies yet.", "v1"]);
+  // The new page is up to date with the storyboard it was drawn from.
+  assert.equal(story.drawnFrom, drawKey(project));
+
+  order.length = 0;
+  await revisePage("notes", "make her jacket red");
+  project = getProject("notes")!;
+  assert.deepEqual(order, ["/api/revise", "/api/page", "/api/reconcile"]);
+  assert.deepEqual(pages[1].edit, { imageUrl: story.url, instruction: "make her jacket red" });
+  assert.equal(project.versions.at(-1)!.routed, "drawing");
+  assert.equal(project.versions.length, 3);
 });

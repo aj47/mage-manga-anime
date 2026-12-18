@@ -137,7 +137,17 @@ export function PageSheet({
         <figcaption className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between bg-ink px-4 py-2.5 text-sm text-paper">
           <span className="flex items-center gap-2.5">
             <span className="size-2 animate-pulse rounded-full bg-seal" />
-            {!script ? "Writing the script" : ready ? "Developing" : previousUrl ? "Redrawing the page" : "Drawing the page"}
+            {!script
+              ? "Writing the script"
+              : ready
+                ? "Developing"
+                : version?.revise && !version.routed
+                  ? "Reading your note"
+                  : version?.routed === "story"
+                    ? "Storyboard rewritten · Drawing the new page"
+                    : previousUrl
+                      ? "Redrawing the page"
+                      : "Drawing the page"}
           </span>
           <Elapsed since={since} />
         </figcaption>

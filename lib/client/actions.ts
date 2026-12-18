@@ -517,16 +517,61 @@ export async function drawPage(projectId: string, note: string, instruction?: st
   await runPage(projectId, version);
 }
 
-export async function runPage(id: string, v: PageVersion) {
-  const key = "page:" + id + ":" + v.id;
-  const project = getProject(id);
+/**
+ * Acts on a note about the finished page. The director reads it first: a note about how
+ * something looks is painted into the page as it is, and a note about what happens gets the
+ * storyboard rewritten and the page drawn again from it, because an image model told to
+ * change as little as possible cannot move a pay-off or rewrite a line.
+ */
+export async function revisePage(projectId: string, note: string) {
+  const project = getProject(projectId);
+  const base = project && currentVersion(project);
+  if (!project?.script || project.example || base?.status !== "ready" || !base.url) return;
+  const version: PageVersion = {
+    id: uid(),
+    operation: operation(),
+    requestId: "",
+    note,
+    revise: note,
+    status: "pending",
+    createdAt: Date.now(),
+    drawnFrom: base.drawnFrom,
+    snapshot: base.snapshot ?? project.script,
+    references: base.references ?? designed(project),
+    source: base.id,
+  };
+  patchProject(projectId, (p) => ({ ...p, versions: [...p.versions, version], currentVersionId: version.id, error: undefined }));
+  await runPage(projectId, version);
+}
+
+export async function runPage(id: string, given: PageVersion) {
+  const key = "page:" + id + ":" + given.id;
+  let project = getProject(id);
   if (!project?.script || tracking.has(key)) return;
-  const script = v.snapshot ?? project.script;
+  let v = given;
   const before = project.versions.find((item) => item.id === v.source)?.url;
   tracking.add(key);
   patchVersion(id, v.id, { interrupted: undefined });
   try {
     let requestId = v.requestId;
+    if (!requestId && v.revise && !v.routed) {
+      const route = await post<{ kind: "drawing" } | { kind: "story"; script: Script }>("/api/revise", {
+        script: v.snapshot ?? project.script,
+        instruction: v.revise,
+        previous: project.recap,
+      });
+      if (route.kind === "story") {
+        // The rewritten storyboard becomes the working one, and the page is a fresh draw from it.
+        patchProject(id, (p) => ({ ...p, script: route.script }));
+        shareSheets(id);
+        project = getProject(id) ?? project;
+        v = { ...v, routed: "story", snapshot: route.script, references: designed(project), drawnFrom: drawKey(project) };
+      } else {
+        v = { ...v, routed: "drawing", instruction: v.revise };
+      }
+      patchVersion(id, v.id, v);
+    }
+    const script = v.snapshot ?? project.script!;
     if (!requestId) {
       if (!v.operation || (v.instruction && !before)) throw new ApiError("lost", "Page source unavailable. Please redraw.");
       const response = await post<{ requestId: string }>("/api/page", {
