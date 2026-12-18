@@ -285,3 +285,17 @@ AJ asked how equivalent products handle this, then asked for every suggestion th
 **Every piece comes out on its own.** The page and the film could be downloaded whole and nothing else. Export now lists each panel (cut from the page at full resolution along the detected gutters), each anime frame, each shot as a clip cut on the matched cuts with its sound, the subtitles as a SubRip file, and one zip of all of it with the storyboard, shot plan and settings as JSON. Panels, clips and the zip are made in the browser, so they cost nothing and work on Vercel. The zip is written by 60 lines of code with no compression, since pictures and films are already compressed. Checked on the storm example: 19 files, five clips of 2.6 to 3.8 seconds each starting on its first frame, all with sound.
 
 **What can be redone today, and what cannot.** A panel: by an edit aimed at it, or a full redraw. A frame: one at a time, with a correction, in the shot review. A shot's plan: camera, action, line and length, in the shot review. The film: a retake, a draft or a second take. The one thing that cannot be redone alone is a single shot of a finished film, because the film is one generation; that is an open decision.
+
+## 2026-12-18, the same characters across pages
+
+**A cast carries on.** A scene was one page and its cast ended with it. Under a finished page, "Page 2" starts the next page of the same story and "New story, same cast" starts a separate one. Either way the new scene inherits every character's look and voice, the design sheet where there is one, and the style, including an uploaded one. It opens on the storyboard, so nothing is drawn or spent until it is approved. Pages of a story are numbered, and the header steps between them.
+
+**What holds a character steady is the design sheet.** The page and keyframe models get the sheet as a reference image, and a carried sheet is the same file, so it costs nothing to reuse. A character without a sheet is redrawn from its description and will drift, and the panel says so. Characters with a sheet are also offered on the first screen ("From your scenes") for any new idea.
+
+**The director is told the story so far.** The last page goes in full, panel by panel with its dialogue, because the next page picks up where it stops. Earlier pages are a line each, and the oldest are dropped first past 5,000 characters.
+
+**Tested on two real pages.** A lighthouse keeper and a clockwork owl, both with design sheets, then page 2 with no direction given. The second storyboard continued the first (the boat hits the reef, she dives, she pulls the captain out) and arrived with both sheets ready. On the drawn pages the keeper's hair, goggles, coat and gloves and the owl's plating match. About 500 gems: two sheets and two pages. No film was rendered.
+
+**Voices were being lost before they could be carried.** The faster model that writes scripts in this setup returned no voice for any character, so films had nothing to voice them from. A script that comes back with a voice missing now gets one from a second, small request. A voice is still only a description: it should keep a character recognisable from film to film, and it will not make two films sound identical.
+
+**Not done.** A story's pages are separate scenes with separate films; there is no single film or export for a whole story yet. A character the director adds on a later page has no sheet until one is drawn. Sheets live on Mage's CDN for 30 days, after which a character has to be designed again.

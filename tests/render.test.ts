@@ -79,6 +79,10 @@ test("review, failure and partial success expose the available actions", () => {
   assert.match(html, /Shot 1/);
   assert.match(html, /Subtitles \.srt/);
   assert.match(html, /Everything in one zip/);
+  // The cast can be carried into the next page or a new story.
+  assert.match(html, /Keep going with /);
+  assert.match(html, /Page 2/);
+  assert.match(html, /New story, same cast/);
   assert.match(html, /aria-pressed="false"[^>]*>.*?Subtitles/);
   assert.doesNotMatch(html, /<video[^>]*\smuted/);
   assert.match(html, /Download page/);

@@ -81,21 +81,29 @@ function parseJson(text: string) {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-/** `cast` holds characters the user supplied; they lead the cast list exactly as given. */
+/**
+ * `cast` holds characters the user supplied; they lead the cast list exactly as given, and
+ * keep a voice they already have. `previous` is the story so far, for a page that continues it.
+ */
 export async function writeScript(
   idea: string,
   styleId: StyleInput,
-  cast: { name: string; look: string }[] = [],
+  cast: { name: string; look: string; voice?: string }[] = [],
+  previous?: string,
 ): Promise<Script> {
   if (process.env.MAGE_MOCK === "1") {
     const script = ScriptSchema.parse(fixture.script);
     return { ...script, characters: [...cast, ...script.characters].slice(0, 4) };
   }
   const style = getStyle(styleId);
+  const looks = cast.map(({ name, look }) => ({ name, look }));
   const given = cast.length
-    ? `\nThe user designed these characters. Build the story around them. They must be the first entries of "characters", in this order, with these exact names and looks: ${JSON.stringify(cast)}`
+    ? `\nThe user designed these characters. Build the story around them. They must be the first entries of "characters", in this order, with these exact names and looks: ${JSON.stringify(looks)}`
     : "";
-  const user = `Idea: ${idea}\nArt direction: ${style.label} (${style.page})${given}`;
+  const story = previous
+    ? `\nThis is the next page of an ongoing story. So far:\n${previous}\nContinue from the moment the last page ended. Do not retell what has happened. Keep the cast, the setting and the tone unless the idea changes them, and give this page its own title.`
+    : "";
+  const user = `Idea: ${idea}\nArt direction: ${style.label} (${style.page})${given}${story}`;
   let lastError: unknown;
   // The script is the first wait the user sees, so it can run on a faster model than the
   // shot list, which is written during the minutes-long video wait.
@@ -106,17 +114,48 @@ export async function writeScript(
       const script = ScriptSchema.parse(parseJson(await chat(SCRIPT_SYSTEM, user, 4000, model)));
       // The user's characters lead the cast exactly as they wrote them, whatever the model returned.
       const rest = script.characters.filter((c) => !cast.some((given) => given.name === c.name));
-      // The director still writes their voices, since a picture says nothing about how someone sounds.
+      // A character carried over from an earlier scene keeps its voice. For an uploaded one the
+      // director writes it, since a picture says nothing about how someone sounds.
       const lead = cast.map((given) => ({
         ...given,
-        voice: script.characters.find((c) => c.name === given.name)?.voice,
+        voice: given.voice?.trim() || script.characters.find((c) => c.name === given.name)?.voice,
       }));
-      return { ...script, characters: [...lead, ...rest].slice(0, 4) };
+      return await withVoices({ ...script, characters: [...lead, ...rest].slice(0, 4) });
     } catch (error) {
       lastError = error;
     }
   }
   throw lastError;
+}
+
+/**
+ * Gives a voice to every character the script left without one. A faster script model
+ * tends to skip the field, and a film voices a character from this description alone, so
+ * without it the same character sounds different in every film. If this fails, the script
+ * stands as it is and the voices can be typed on the cast cards.
+ */
+async function withVoices(script: Script): Promise<Script> {
+  const silent = script.characters.filter((c) => !c.voice?.trim());
+  if (!silent.length) return script;
+  try {
+    const reply = parseJson(
+      await chat(
+        'You cast voices for an anime. For each character, write how they sound in at most 10 words: apparent age, pitch, texture and pace, such as "teenage girl, bright and quick, a little breathless". A creature or machine gets the sound it would make when it speaks. Return only a JSON object mapping each name to its voice, no markdown fence.',
+        `Story: ${script.logline}\nCharacters: ${JSON.stringify(silent.map(({ name, look }) => ({ name, look })))}`,
+        600,
+        process.env.DIRECTOR_SCRIPT_MODEL,
+      ),
+    ) as Record<string, unknown>;
+    return {
+      ...script,
+      characters: script.characters.map((c) => {
+        const voice = reply[c.name];
+        return c.voice?.trim() || typeof voice !== "string" || !voice.trim() ? c : { ...c, voice: voice.trim().slice(0, 160) };
+      }),
+    };
+  } catch {
+    return script;
+  }
 }
 
 /** Writes a character's look from an uploaded picture, so the script matches the design sheet. */

@@ -11,6 +11,7 @@ import { outcomes } from "@/lib/outcomes";
 import { GEMS } from "@/lib/film";
 import { openProject, removeProject } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
+import { savedCharacters } from "@/lib/series";
 import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
@@ -35,6 +36,9 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
   const input = useRef<HTMLTextAreaElement>(null);
   const example = GALLERY[choice];
   const stats = outcomes(recents);
+  // Characters from earlier scenes that have a design sheet can be cast again as they are.
+  const saved = savedCharacters(recents).filter((c) => !cast.some((m) => !("image" in m) && m.url === c.url));
+  const uploads = cast.filter((m) => "image" in m).length;
   const ready = !preview && !loading && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
   async function readStyle(file: File) {
     setReading(true);
@@ -103,15 +107,21 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
               {cast.map((member, index) => (
                 <span key={index} className="flex items-center gap-2 rounded-full border border-ash py-1 pl-1 pr-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={member.image} alt="" className="size-7 rounded-full object-cover" />
-                  <input
-                    value={member.name}
-                    maxLength={40}
-                    placeholder="Name"
-                    aria-label="Character name"
-                    onChange={(event) => setCast(cast.map((m, i) => (i === index ? { ...m, name: event.target.value } : m)))}
-                    className="w-24 bg-transparent text-sm outline-none placeholder:text-fog/60"
-                  />
+                  <img src={"image" in member ? member.image : member.url} alt="" className="size-7 rounded-full object-cover" />
+                  {"image" in member ? (
+                    <input
+                      value={member.name}
+                      maxLength={40}
+                      placeholder="Name"
+                      aria-label="Character name"
+                      onChange={(event) => setCast(cast.map((m, i) => (i === index ? { ...m, name: event.target.value } : m)))}
+                      className="w-24 bg-transparent text-sm outline-none placeholder:text-fog/60"
+                    />
+                  ) : (
+                    <span className="text-sm" title={member.look}>
+                      {member.name}
+                    </span>
+                  )}
                   <button
                     type="button"
                     aria-label="Remove character"
@@ -159,6 +169,24 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
               <p role="alert" className="text-sm text-orange-300">
                 Try a smaller JPEG or PNG.
               </p>
+            )}
+            {saved.length > 0 && cast.length < 3 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2 text-xs text-fog">
+                <span>From your scenes</span>
+                {saved.map((character) => (
+                  <button
+                    key={character.url}
+                    type="button"
+                    title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${character.look}`}
+                    onClick={() => setCast((list) => (list.length < 3 ? [...list, character] : list))}
+                    className="flex items-center gap-1.5 rounded-full border border-ash py-0.5 pl-0.5 pr-2 text-paper/90 transition hover:border-fog"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={character.url} alt="" className="size-6 rounded-full object-cover" />
+                    {character.name}
+                  </button>
+                ))}
+              </div>
             )}
             <p className="mt-1 px-2 text-[11px] text-fog">
               Only add images you have permission to use. Mage and the AI director process them when you start.
@@ -258,14 +286,14 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                   onClick={() => submit(true)}
                   className="rounded-full px-1 py-2.5 text-sm text-paper/80 transition enabled:hover:text-paper disabled:opacity-40"
                 >
-                  Storyboard first{cast.length ? " · " + cast.length * GEMS.sheet : ""}
+                  Storyboard first{uploads ? " · " + uploads * GEMS.sheet : ""}
                 </button>
                 <button
                   type="submit"
                   disabled={!ready}
                   className="flex items-center gap-2 rounded-full bg-seal px-4 py-2.5 text-sm font-semibold text-ink transition enabled:hover:brightness-110 disabled:opacity-40"
                 >
-                  Draw the page · {(style === "custom" ? GEMS.edit : GEMS.page) + cast.length * GEMS.sheet}
+                  Draw the page · {(style === "custom" ? GEMS.edit : GEMS.page) + uploads * GEMS.sheet}
                   <ArrowRight className="size-4" />
                 </button>
               </div>
@@ -359,6 +387,7 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                     </span>
                     <span className="mt-2 line-clamp-2 block text-xs text-fog group-hover:text-paper">
                       {busy && <b className="block text-seal">In progress</b>}
+                      {project.series && <b className="block font-medium text-paper/80">Page {project.series.page}</b>}
                       {project.script?.title ?? project.idea}
                     </span>
                   </button>

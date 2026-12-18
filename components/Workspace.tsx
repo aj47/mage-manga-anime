@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUp, Check, Download, Link2, RotateCw, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, Download, Link2, RotateCw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   animate,
@@ -17,14 +17,16 @@ import {
 import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { shareLink } from "@/lib/client/share";
-import { currentVersion, patchProject } from "@/lib/client/store";
+import { currentVersion, openProject, patchProject, useStore } from "@/lib/client/store";
 import { exampleRebuilt } from "@/lib/examples";
 import { DEFAULT_FILM_OPTIONS, GEMS, panelStarts } from "@/lib/film";
 import { GALLERY } from "@/lib/gallery";
+import { seriesPages } from "@/lib/series";
 import { getStyle } from "@/lib/styles";
 import { subtitleCues } from "@/lib/subtitles";
 import type { Project } from "@/lib/types";
 import { CastEditor } from "./CastEditor";
+import { ContinuePanel } from "./ContinuePanel";
 import { ExportPanel } from "./ExportPanel";
 import { FilmScreen } from "./FilmScreen";
 import { usePlayback } from "./Playback";
@@ -64,6 +66,10 @@ export function Workspace({ project }: { project: Project }) {
   const refineInput = useRef<HTMLInputElement>(null);
   useEffect(() => resume(project.id), [project.id]);
 
+  // The other pages of this story, to step between them.
+  const { projects } = useStore();
+  const pages = seriesPages(projects, project.series?.id);
+  const at = pages.findIndex((p) => p.id === project.id);
   const [editing, setEditing] = useState(false);
   // A saved example: explore the page, film, shot plan and check, but generate nothing.
   const locked = !!project.example;
@@ -133,6 +139,29 @@ export function Workspace({ project }: { project: Project }) {
           {getStyle(styleOf(project)).plain}
           {script && ` · ${script.panels.length} panels`}
         </p>
+        {pages.length > 1 && (
+          <nav aria-label="Pages of this story" className="mt-2 flex items-center gap-1 text-sm text-fog">
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={at <= 0}
+              onClick={() => openProject(pages[at - 1].id)}
+              className="rounded-full p-1 transition enabled:hover:text-paper disabled:opacity-30"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            Page {at + 1} of {pages.length}
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={at >= pages.length - 1}
+              onClick={() => openProject(pages[at + 1].id)}
+              className="rounded-full p-1 transition enabled:hover:text-paper disabled:opacity-30"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </nav>
+        )}
         <h1 className="mt-3 font-display text-4xl uppercase leading-none sm:text-6xl">
           {script?.title ?? <span className="text-ash">Untitled scene</span>}
         </h1>
@@ -451,6 +480,7 @@ export function Workspace({ project }: { project: Project }) {
               story={{ idea: project.idea, style: styleOf(project), script, plan: film?.plan, film: film?.options }}
             />
           )}
+          {page?.url && script && !locked && <ContinuePanel project={project} />}
 
           {script && (
             <details className="group mt-8 border-t border-ash pt-4">

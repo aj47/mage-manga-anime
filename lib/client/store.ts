@@ -55,6 +55,7 @@ export const useHydrated = () =>
   );
 
 export const getProject = (id: string) => read().projects.find((p) => p.id === id);
+export const getProjects = () => read().projects;
 
 export function addProject(project: Project) {
   write({ projects: [project, ...read().projects], activeId: project.id });

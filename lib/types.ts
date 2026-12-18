@@ -163,7 +163,15 @@ export interface Project {
   /** Characters the user added on the first screen: their look and the design sheet in progress. */
   preparingCast?: boolean;
   castRequests?: { name: string; operation: string; look?: string; requestId?: string }[];
-  given?: { name: string; look: string; requestId: string }[];
+  /**
+   * Characters the story is written around: uploaded ones (a sheet being drawn, by request
+   * id) and ones carried over from an earlier scene (a finished sheet, by url, and a voice).
+   */
+  given?: { name: string; look: string; voice?: string; requestId: string; url?: string }[];
+  /** Set on a page of an ongoing story: which series it belongs to and where it comes in it. */
+  series?: { id: string; page: number };
+  /** What happened on the earlier pages, sent to the director so this page continues from them. */
+  recap?: string;
   /** Design sheets, in the same order as `script.characters`. */
   sheets?: (Sheet | null)[];
   versions: PageVersion[];
