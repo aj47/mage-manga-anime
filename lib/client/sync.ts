@@ -1,7 +1,7 @@
 "use client";
 
 import type { Project } from "../types";
-import { getProject, getProjects, mergeProjects, onProjectsChanged } from "./store";
+import { getProject, getProjects, mergeProjects, onProjectsChanged, type Remote } from "./store";
 
 /**
  * Keeps this browser's scenes and the connected account's in step. On connecting, the two
@@ -74,7 +74,7 @@ export async function startSync() {
     const res = await fetch("/api/library");
     if (res.status === 401) return stopSync();
     if (!res.ok) throw new Error("load failed");
-    const { projects } = (await res.json()) as { projects: Project[] };
+    const { projects } = (await res.json()) as { projects: Remote[] };
     const newer = mergeProjects(projects);
     // Push one at a time: a first sign-in may carry many scenes.
     for (const id of newer) await push(id);

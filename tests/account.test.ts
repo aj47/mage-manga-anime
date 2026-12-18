@@ -101,6 +101,11 @@ test("a connected Mage account: sealed key, own gems, a private library and job 
   );
   const theirs = await (await one.GET(new Request("http://x/api/library", { headers: { cookie: other } }))).json();
   assert.deepEqual(theirs.projects, []);
+  // Removing leaves a dated marker, so an older copy from another device is refused.
+  await item.DELETE(new Request("http://x/api/library/abc123", { method: "DELETE", headers: { cookie } }));
+  const marker = (await (await one.GET(new Request("http://x/api/library", { headers: { cookie } }))).json()).projects[0];
+  assert.equal(marker.deleted, true);
+  assert.equal((await (await save(scene(15))).json()).saved, false);
   const signedOut = await one.GET(new Request("http://x/api/library"));
   assert.equal(signedOut.status, 401);
   const mismatch = await item.PUT(
@@ -127,4 +132,14 @@ test("merging the account's scenes with this browser's keeps the newer copy of e
   const again = mergeProjects([{ ...base, id: "here-only", idea: "stale", updatedAt: 1 }]);
   assert.equal(getProject("here-only")!.idea, "a");
   assert(again.includes("here-only"));
+  // A scene removed on another device goes, unless it changed here after the removal.
+  const kept = getProject("here-only")!;
+  mergeProjects([
+    { id: "both", deleted: true, updatedAt: getProject("both")!.updatedAt! + 1 },
+    { id: "here-only", deleted: true, updatedAt: kept.updatedAt! - 1 },
+    { id: "never-here", deleted: true, updatedAt: 9 },
+  ]);
+  assert.equal(getProject("both"), undefined);
+  assert(getProject("here-only"));
+  assert.equal(getProject("never-here"), undefined);
 });

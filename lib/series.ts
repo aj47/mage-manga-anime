@@ -88,6 +88,7 @@ export function castable(projects: Project[], account: AccountCharacter[], limit
     }),
   );
   const ids = new Set(account.map((c) => c.id));
-  const local = savedCharacters(projects).filter((c) => !c.mage || !ids.has(c.mage.id));
+  const urls = new Set(account.map((c) => c.url));
+  const local = savedCharacters(projects).filter((c) => !(c.mage && ids.has(c.mage.id)) && !urls.has(c.url));
   return [...saved, ...local].slice(0, limit);
 }

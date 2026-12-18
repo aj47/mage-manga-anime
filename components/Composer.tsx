@@ -419,7 +419,14 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
                     aria-label="Remove scene"
                     disabled={busy}
                     onClick={() => {
-                      if (confirm("Remove this scene and its saved takes from this browser?")) removeProject(project.id);
+                      if (
+                        confirm(
+                          account.connected
+                            ? "Remove this scene and its saved takes from this browser and your account?"
+                            : "Remove this scene and its saved takes from this browser?",
+                        )
+                      )
+                        removeProject(project.id);
                     }}
                     className="absolute right-1 top-1 rounded-full bg-ink/80 p-1 text-paper sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                   >

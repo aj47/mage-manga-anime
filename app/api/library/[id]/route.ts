@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fail, signedIn } from "@/lib/http";
-import { get, put, remove } from "@/lib/library";
+import { get, put } from "@/lib/library";
 
 const Id = z.string().regex(/^[\w-]{1,40}$/);
 /** The browser's project as it is. Only the fields the merge depends on are checked. */
@@ -30,9 +30,13 @@ export const PUT = signedIn(async ({ user }, request) => {
   return { saved: true };
 });
 
+/**
+ * Removes a scene. A dated marker is left in its place, so another device that still has the
+ * scene drops it on its next sync instead of sending it back, unless it was changed there later.
+ */
 export const DELETE = signedIn(async ({ user }, request) => {
   const id = idOf(request);
   if (!Id.safeParse(id).success) return fail(400, "invalid_request", "Unknown scene.");
-  await remove(user, "projects", id);
+  await put(user, "projects", id, { id, deleted: true, updatedAt: Date.now() });
   return { removed: true };
 });

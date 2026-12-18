@@ -86,21 +86,28 @@ export function patchProject(id: string, change: (project: Project) => Project) 
   changed?.([id]);
 }
 
+/** A project as the account holds it: the project, or a dated marker where one was removed. */
+export type Remote = Project | { id: string; deleted: true; updatedAt: number };
+
 /**
  * Takes the account's copies of projects that are newer than this browser's, or missing
- * here. Returns the ids this browser has a newer copy of, to send back.
+ * here, and drops projects removed on another device since they last changed here.
+ * Returns the ids this browser has a newer copy of, to send back.
  */
-export function mergeProjects(remote: Project[]) {
+export function mergeProjects(remote: Remote[]) {
   const s = read();
   const mine = new Map(s.projects.map((p) => [p.id, p]));
   const theirs = new Map(remote.map((p) => [p.id, p]));
-  let projects = s.projects.map((p) => {
+  const newer = (other: Remote | undefined, p: Project) => !!other && (other.updatedAt ?? 0) > (p.updatedAt ?? 0);
+  let projects = s.projects.flatMap((p) => {
     const other = theirs.get(p.id);
-    return other && (other.updatedAt ?? 0) > (p.updatedAt ?? 0) ? other : p;
+    if (!newer(other, p)) return [p];
+    return "deleted" in other! ? [] : [other as Project];
   });
-  const added = remote.filter((p) => !mine.has(p.id));
+  const added = remote.filter((p): p is Project => !("deleted" in p) && !mine.has(p.id));
   if (added.length) projects = [...projects, ...added].sort((a, b) => b.createdAt - a.createdAt);
-  if (added.length || projects.some((p, i) => p !== s.projects[i])) write({ ...s, projects });
+  if (projects.length !== s.projects.length || projects.some((p, i) => p !== s.projects[i]))
+    write({ ...s, projects, activeId: projects.some((p) => p.id === s.activeId) ? s.activeId : null });
   return s.projects
     .filter((p) => {
       const other = theirs.get(p.id);
