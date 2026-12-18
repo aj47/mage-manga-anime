@@ -788,27 +788,32 @@ export function pagesToAnimate(pages: Project[], draft = false) {
   });
 }
 
-/** What animating those pages would cost, with the frames each page can reuse left out. */
-export function storyFilmCost(pages: Project[], options: FilmOptions, draft = false) {
+/** What animating one page would cost and how long its film is, with the frames it can reuse left out. */
+export function pageFilmCost(project: Project, options: FilmOptions, draft = false) {
   const chosen = draft ? draftOptions(options) : options;
-  return pagesToAnimate(pages, draft).reduce((sum, p) => {
-    const v = currentVersion(p)!;
-    const frames = reusableFrames(p, v, chosen);
-    return sum + estimateFilm(chosen, frames.length, frames.filter((k) => !k).length);
-  }, 0);
+  const frames = reusableFrames(project, currentVersion(project)!, chosen);
+  return { gems: estimateFilm(chosen, frames.length, frames.filter((k) => !k).length), seconds: filmSeconds(frames.length, chosen.model) };
 }
+
+/** What animating those pages would cost in all. */
+export function storyFilmCost(pages: Project[], options: FilmOptions, draft = false) {
+  return pagesToAnimate(pages, draft).reduce((sum, p) => sum + pageFilmCost(p, options, draft).gems, 0);
+}
+
+/** How many pages of a story are animated at once. */
+export const STORY_PAGES_AT_ONCE = 3;
 
 /**
  * Animates every page of a story that has no film yet, with one set of options. Each page
- * still gets its own film, made the same way as from its own screen. Two pages are worked on
- * at a time, which keeps a long story inside Mage's limit on jobs in flight.
+ * still gets its own film, made the same way as from its own screen. Three pages are worked
+ * on at a time: at most 18 keyframes painting at once, inside Mage's limit of 20 jobs in flight.
  */
 export async function animateStory(pages: Project[], options: FilmOptions, draft = false) {
   const queue = pagesToAnimate(pages, draft).map((p) => p.id);
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) await animate(id, options, false, { draft });
   };
-  await Promise.all([worker(), worker()]);
+  await Promise.all(Array.from({ length: STORY_PAGES_AT_ONCE }, worker));
 }
 
 function inputs(id: string, vid: string) {

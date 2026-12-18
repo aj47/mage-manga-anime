@@ -3,9 +3,10 @@
 import { BookOpen, ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { animateStory, approveStoryboard, pagesToAnimate, storyFilmCost } from "@/lib/client/actions";
+import { animateStory, approveStoryboard, pageFilmCost, pagesToAnimate, storyFilmCost, STORY_PAGES_AT_ONCE } from "@/lib/client/actions";
+import { ask } from "@/lib/client/confirm";
 import { currentVersion, openProject } from "@/lib/client/store";
-import { DEFAULT_FILM_OPTIONS, GEMS, gems, isDraft } from "@/lib/film";
+import { DEFAULT_FILM_OPTIONS, draftOptions, filmModel, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
 import type { Project } from "@/lib/types";
 
 const drawnPage = (project: Project) => [...project.versions].reverse().find((v) => v.url)?.url;
@@ -48,11 +49,60 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   const options = pages.find((p) => p.id === current)?.filmOptions ?? DEFAULT_FILM_OPTIONS;
   const final = pagesToAnimate(pages);
   const drafts = isDraft(options) ? [] : pagesToAnimate(pages, true);
-  const animateAll = (draft: boolean) => {
+  const animateAll = async (draft: boolean) => {
     const list = draft ? drafts : final;
-    const cost = gems(storyFilmCost(pages, options, draft));
-    const ask = `${draft ? "Draft" : "Animate"} ${list.length} page${list.length === 1 ? "" : "s"} for about ${cost} gems? Each page gets its own film, about 5 to 9 minutes each, two at a time.`;
-    if (confirm(ask)) void animateStory(pages, options, draft);
+    const used = draft ? draftOptions(options) : options;
+    const count = `${list.length} page${list.length === 1 ? "" : "s"}`;
+    // Measured on single films: about a minute of keyframes and shot planning, then about five
+    // minutes to render 15 seconds at 1080p, or about two for a 480p draft.
+    const [low, high] = draft ? [3, 5] : [5, 9];
+    const rounds = Math.ceil(list.length / STORY_PAGES_AT_ONCE);
+    const go = await ask({
+      title: `${draft ? "Draft" : "Animate"} ${count}?`,
+      confirm: `${draft ? "Draft" : "Animate"} ${count} · ~${gems(storyFilmCost(pages, options, draft))} gems`,
+      body: (
+        <>
+          <ul className="divide-y divide-ash rounded-lg border border-ash">
+            {list.map((p) => {
+              const film = pageFilmCost(p, options, draft);
+              return (
+                <li key={p.id} className="flex items-baseline justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0 truncate">
+                    <b className="font-medium text-paper">Page {p.series?.page}</b> · {p.script?.title}
+                  </span>
+                  <span className="shrink-0">
+                    {film.seconds}s · ~{gems(film.gems)} gems
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+            <dt>Total</dt>
+            <dd className="text-paper">~{gems(storyFilmCost(pages, options, draft))} gems</dd>
+            <dt>Settings</dt>
+            <dd className="text-paper">
+              {[
+                filmModel(used.model).label,
+                used.resolution,
+                FORMATS.find((f) => f.id === used.format)?.label,
+                LANGUAGES.find((l) => l.id === used.language)?.label,
+              ].join(" · ")}
+            </dd>
+            <dt>Time</dt>
+            <dd className="text-paper">
+              About {low * rounds} to {high * rounds} minutes
+              {list.length > 1 && (rounds === 1 ? ", since the pages render at the same time" : `, ${STORY_PAGES_AT_ONCE} pages at a time`)}
+            </dd>
+          </dl>
+          <p className="mt-3">
+            Each page gets its own film with sound. You can keep working while they render, and “Watch the story” plays them in
+            order.{!draft && " A draft of the story first costs far less and shows the staging and the cuts."}
+          </p>
+        </>
+      ),
+    });
+    if (go) void animateStory(pages, options, draft);
   };
 
   return (
@@ -114,7 +164,7 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
           <button
             type="button"
             title="Animates every drawn page that has no film yet, with the film options of the page that is open. Each page gets its own film."
-            onClick={() => animateAll(false)}
+            onClick={() => void animateAll(false)}
             className="flex items-center gap-1.5 rounded-full bg-seal px-3 py-1.5 font-semibold text-ink transition hover:brightness-110"
           >
             <Play className="size-3.5" fill="currentColor" /> Animate the story · ~{gems(storyFilmCost(pages, options))} gems
@@ -124,7 +174,7 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
           <button
             type="button"
             title="Cherry 2 at 480p for every page without a film. Check the staging, the cuts and the dialogue of the whole story before paying for the final."
-            onClick={() => animateAll(true)}
+            onClick={() => void animateAll(true)}
             className="rounded-full border border-ash px-3 py-1.5 transition hover:border-fog"
           >
             Draft the story · ~{gems(storyFilmCost(pages, options, true))} gems

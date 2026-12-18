@@ -438,7 +438,7 @@ test("a whole story is animated in one go: every drawn page without a film, each
   for (let i = 0; i < 200; i++) await new Promise((resolve) => setImmediate(resolve));
   assert.equal(videos.length, 2);
   assert.ok(videos.every((v) => v.model === draftOptions(DEFAULT_FILM_OPTIONS).model && v.resolution === "480p"));
-  assert.ok(most <= 2);
+  assert.ok(most <= 3);
   for (const id of ["a1", "a2"]) assert.equal(getProject(id)!.films.v.takes[0]?.status, "ready");
   assert.equal(getProject("a3")!.films.v.options.resolution, "1080p");
   assert.equal(getProject("a5")!.films.v, undefined);

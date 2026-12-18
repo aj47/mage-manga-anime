@@ -6,6 +6,7 @@ import { openProject, useHydrated, useStore } from "@/lib/client/store";
 import { accessHeaders } from "@/lib/client/api";
 import { AccessDialog } from "./AccessDialog";
 import { Composer } from "./Composer";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Workspace } from "./Workspace";
 
 export function Studio() {
@@ -85,6 +86,7 @@ export function Studio() {
       {hydrated &&
         (project ? <Workspace key={project.id} project={project} /> : <Composer recents={projects} preview={preview} mock={mock} />)}
       <AccessDialog />
+      <ConfirmDialog />
     </>
   );
 }

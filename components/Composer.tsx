@@ -7,6 +7,7 @@ import { Playback } from "./Playback";
 import { isSaved, openExample, startProject, wantsSheet, type CastSeed } from "@/lib/client/actions";
 import { hasExample } from "@/lib/examples";
 import { post } from "@/lib/client/api";
+import { ask } from "@/lib/client/confirm";
 import { fileToDataUrl } from "@/lib/client/image";
 import { outcomes } from "@/lib/outcomes";
 import { appearance } from "@/lib/cast";
@@ -477,7 +478,12 @@ export function Composer({ recents, preview, mock }: { recents: Project[]; previ
                     aria-label="Remove scene"
                     disabled={busy}
                     onClick={() => {
-                      if (confirm("Remove this scene and its saved takes from this browser?")) removeProject(project.id);
+                      void ask({
+                        title: "Remove this scene?",
+                        body: "Its storyboard, pages and saved takes are removed from this browser. This cannot be undone.",
+                        confirm: "Remove",
+                        danger: true,
+                      }).then((go) => go && removeProject(project.id));
                     }}
                     className="absolute right-1 top-1 rounded-full bg-ink/80 p-1 text-paper sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                   >

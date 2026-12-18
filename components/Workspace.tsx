@@ -20,6 +20,7 @@ import {
   styleOf,
 } from "@/lib/client/actions";
 import { downloadUrl } from "@/lib/client/api";
+import { ask } from "@/lib/client/confirm";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { shareLink } from "@/lib/client/share";
 import { currentVersion, patchProject, useStore } from "@/lib/client/store";
@@ -466,8 +467,14 @@ export function Workspace({ project }: { project: Project }) {
               disabled={working}
               title={working ? "Wait for what is being made to finish" : "Removes this page, its drawings and its films from this browser"}
               onClick={() => {
-                const what = project.series ? `page ${project.series.page} of this story` : "this scene";
-                if (confirm(`Remove ${what} and everything made from it? This cannot be undone.`)) removePage(project.id);
+                void ask({
+                  title: project.series ? `Remove page ${project.series.page}?` : "Remove this scene?",
+                  body: `Its storyboard, drawings and films are removed from this browser. This cannot be undone.${
+                    pages.length > 1 ? " The pages after it move up one." : ""
+                  }`,
+                  confirm: "Remove",
+                  danger: true,
+                }).then((go) => go && removePage(project.id));
               }}
               className="mt-5 flex items-center gap-1.5 text-xs text-fog transition enabled:hover:text-paper disabled:opacity-40"
             >
@@ -590,8 +597,13 @@ export function Workspace({ project }: { project: Project }) {
                   <button
                     type="button"
                     className="ml-2 underline"
-                    onClick={() => {
-                      if (!confirm("Replace the working storyboard and cast with this page’s saved version?")) return;
+                    onClick={async () => {
+                      const go = await ask({
+                        title: "Load this page’s storyboard?",
+                        body: "The working storyboard and cast are replaced with the ones this page was drawn from.",
+                        confirm: "Load it",
+                      });
+                      if (!go) return;
                       patchProject(project.id, (p) => ({
                         ...p,
                         script: page.snapshot,
