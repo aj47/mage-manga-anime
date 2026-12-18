@@ -25,7 +25,6 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 - **Does a 480p Cherry 2 draft predict the Cherry 2 Pro final well enough to decide on?** No pair has been rendered from the same plan yet.
 - **Does the quality difference justify the default in a limited demo?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
 - **Should share links be short?** They carry their data in the URL today. Short links need a database.
-- **Is the name Koma staying?**
 
 ## 2026-12-18
 
@@ -67,7 +66,7 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 **Interface.** One input and one button to start. The page and the film sit side by side, sized so both fit one screen. While the page is drawn, the sheet shows the script as a storyboard, so the wait shows the story instead of a spinner. Waits show honest states (script, drawing, planning shots, animating) and a clock, not a fake progress bar.
 
-**Working name: Koma** (コマ, the Japanese word for both a manga panel and a frame of animation). AJ's call.
+**Name: Koma** (コマ, the Japanese word for both a manga panel and a frame of animation). AJ's call, and kept on 2026-12-18 after a review: two App Store apps called Koma make AI manga and Komiko is close, and the word is opaque to people who do not know it. Inkreel and Panelplay were the alternatives considered.
 
 ## 2026-12-18, bake-off
 
