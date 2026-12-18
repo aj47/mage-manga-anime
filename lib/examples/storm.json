@@ -1,0 +1,170 @@
+{
+  "idea": "A courier girl outruns a storm spirit across neon rooftops to deliver one last letter.",
+  "style": "shonen",
+  "script": {
+    "title": "Last Letter, Lightning Run",
+    "logline": "A teenage courier races a furious storm spirit across neon rooftops to hand one final letter to a waiting old man.",
+    "setting": "A rain-soaked neon city at midnight. Flickering signs, tangled cables and water tanks crown the rooftops beneath a churning violet thunderstorm. Tense, electric, defiant.",
+    "characters": [
+      {
+        "name": "Kaede",
+        "look": "Sixteen, lean wiry runner's build. Short choppy black hair with one red streak, wide amber eyes. Yellow waterproof courier jacket, black cargo shorts, red sneakers wrapped in tape. Brown leather satchel strapped across chest. Sticking plaster across nose bridge."
+      },
+      {
+        "name": "Hakuro",
+        "look": "Towering serpentine storm spirit, ageless. Body of churning slate-grey cloud veined with violet lightning. Long white mane like sheets of rain, glowing cyan slit eyes, jagged grin. Three-clawed arms crackling electric blue. Iron bell hanging at its throat."
+      },
+      {
+        "name": "Mr. Oda",
+        "look": "Late seventies, small and stooped. Thin white hair combed back, round wire glasses over gentle brown eyes. Faded green cardigan over grey shirt, knitted maroon scarf, brown slippers. Holds a glowing paper lantern. Deep smile lines."
+      }
+    ],
+    "panels": [
+      {
+        "shot": "wide high-angle establishing shot",
+        "description": "Neon rooftops stretch into the rain. Kaede, tiny in frame, sprints along a ledge past glowing signs. Behind her Hakuro coils out of the thunderclouds, cyan eyes blazing, lightning veining his body. Heavy blacks, rain screentone.",
+        "dialogue": [
+          {
+            "speaker": "Hakuro",
+            "line": "Little runner... the storm takes everything tonight."
+          }
+        ],
+        "sfx": "GORO GORO...",
+        "motion": "Slow push-in from above as Kaede sprints across frame and lightning pulses through Hakuro's looming clouds."
+      },
+      {
+        "shot": "extreme close-up on eyes and mouth",
+        "description": "Kaede's amber eyes narrowed and fierce, teeth gritted, rain streaking her face and plaster. One hand clutches the satchel strap tight. Speed lines blast behind her head.",
+        "dialogue": [
+          {
+            "speaker": "Kaede",
+            "line": "Not this letter."
+          }
+        ],
+        "sfx": null,
+        "motion": "Camera holds tight and shakes slightly as Kaede's eyes flick sideways and her grip tightens on the strap."
+      },
+      {
+        "shot": "low-angle full body with extreme foreshortening",
+        "description": "Kaede leaps a gap between buildings, taped red sneaker thrust toward the viewer, jacket flaring. Behind her Hakuro's lightning bolt splits a neon sign, sparks exploding. Radiating speed lines, stark white flash against black sky.",
+        "dialogue": [],
+        "sfx": "KRA-KOOM!",
+        "motion": "Camera tilts up as Kaede soars overhead in slow motion while lightning shatters the sign behind her."
+      },
+      {
+        "shot": "over-the-shoulder medium shot from behind Hakuro",
+        "description": "Hakuro's crackling three-clawed hand lunges past the viewer, claws inches from Kaede's satchel. Kaede twists mid-run, ducking under, eyes wide. Electric arcs spray across wet tiles.",
+        "dialogue": [],
+        "sfx": "ZZZAK!",
+        "motion": "Fast dolly forward with the claw as Kaede spins beneath it and slides away across wet tiles."
+      },
+      {
+        "shot": "large dramatic panel, medium-wide low angle",
+        "description": "Kaede vaults the final railing and slaps the letter into Mr. Oda's hands under his glowing lantern. Hakuro rears behind, claw frozen, lightning framing them. Mr. Oda's eyes brim with tears. Rain begins parting around the lantern light.",
+        "dialogue": [
+          {
+            "speaker": "Kaede",
+            "line": "Special delivery, Mr. Oda!"
+          },
+          {
+            "speaker": "Mr. Oda",
+            "line": "...From my daughter?"
+          }
+        ],
+        "sfx": "PAN!",
+        "motion": "Camera whips around Kaede landing, then slowly pulls back as the storm stills and lantern light spreads."
+      }
+    ]
+  },
+  "plan": {
+    "concerns": [
+      {
+        "shot": 4,
+        "problem": "This line belongs to panel 5. Check the speaker and timing.",
+        "fix": ""
+      }
+    ],
+    "shots": [
+      {
+        "seconds": 4,
+        "camera": "wide high-angle establishing shot",
+        "action": "Slow push-in from above as Kaede sprints across frame and lightning pulses through Hakuro's looming clouds.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Hakuro",
+          "tone": "in English",
+          "text": "Little runner... the storm takes everything tonight."
+        }
+      },
+      {
+        "seconds": 4,
+        "camera": "extreme close-up on eyes and mouth",
+        "action": "Camera holds tight and shakes slightly as Kaede's eyes flick sideways and her grip tightens on the strap.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Kaede",
+          "tone": "in English",
+          "text": "Not this letter."
+        }
+      },
+      {
+        "seconds": 3,
+        "camera": "low-angle full body with extreme foreshortening",
+        "action": "Camera tilts up as Kaede soars overhead in slow motion while lightning shatters the sign behind her.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": null
+      },
+      {
+        "seconds": 4,
+        "camera": "over-the-shoulder medium shot from behind Hakuro",
+        "action": "Fast dolly forward with the claw as Kaede spins beneath it and slides away across wet tiles.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Kaede",
+          "tone": "in English",
+          "text": "Special delivery, Mr. Oda!"
+        }
+      },
+      {
+        "seconds": 4,
+        "camera": "large dramatic panel, medium-wide low angle",
+        "action": "Camera whips around Kaede landing, then slowly pulls back as the storm stills and lantern light spreads.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Mr. Oda",
+          "tone": "in English",
+          "text": "...From my daughter?"
+        }
+      }
+    ],
+    "sound": "Voiced dialogue, fitting sound effects and a short score that builds to the final shot."
+  },
+  "rebuilt": true,
+  "options": {
+    "format": "16:9",
+    "language": "en",
+    "model": "cherry-2-pro",
+    "resolution": "1080p",
+    "takes": 1
+  },
+  "seconds": 15,
+  "check": {
+    "status": "done",
+    "visual": "complete",
+    "dialogue": "complete",
+    "issues": [
+      {
+        "shot": 5,
+        "problem": "Kaede's red hair streak vanishes after the first frame, leaving her hair entirely black."
+      }
+    ],
+    "suspectLines": [
+      {
+        "shot": 1,
+        "problem": "Check the wording or timing of “Little runner... the storm takes everything tonight.”."
+      }
+    ],
+    "missing": [],
+    "heard": "Little runner, the storm takes everything tonight. Not this letter. Special delivery, Mr. Oda. From my daughter?"
+  }
+}

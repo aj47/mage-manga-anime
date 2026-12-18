@@ -20,7 +20,9 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 ## Open questions
 
-- **How well does the automatic check hold up on real films?** On one existing film it caught a motorcycle riding the wrong way. Its false-alarm rate is unknown.
+- **How well does the automatic check hold up on real films?** On the five gallery films it raised 16 flags. Of seven dialogue flags two are real and five are mishearings; the nine frame flags are unverified and vary between runs.
+- **Does a described voice hold across shots?** Voices are sent to the video model, and nothing has measured the result.
+- **Does a 480p Cherry 2 draft predict the Cherry 2 Pro final well enough to decide on?** No pair has been rendered from the same plan yet.
 - **Does the quality difference justify the default in a limited demo?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
 - **Should share links be short?** They carry their data in the URL today. Short links need a database.
 - **Is the name Koma staying?**
@@ -232,3 +234,39 @@ AJ's review of the three scene tests: "these look much better." He asked for the
 **A character can be added on the first screen.** A picture and a name. The look is written from the picture, a design sheet is drawn, the story is written around the character, and the page waits for the sheet since it is drawn from it. A bug found in testing: the workspace's resume logic started the script before the look was ready, so the story ignored the character; the start-up is now guarded.
 
 **The tab title announces a finished page, a review that is waiting, or a finished film** when the tab is in the background, since films take minutes.
+
+## 2026-12-18, competitors and eight changes
+
+AJ asked how equivalent products handle this, then asked for every suggestion that came out of it.
+
+**What the survey found.** About 20 products were read from their own sites, docs and reviews; no generation was run in any of them. The closest are Mage's own Story Studio and Sidekick, MangaGen, Comik, Higgsfield Mangaka with its manual manga-to-anime recipe, Anifusion and MovieFlow. None of the pages read describes a panel that seeks the film, a timed animatic of stills, or a check of finished audio against the script (MovieFlow advertises a similar check). The complaints that recur are about money: paying to retry output that finished but is wrong, and small fixes that force a full regenerate.
+
+**Draft first.** A draft is Cherry 2 at 480p: about 1,600 gems for 15 seconds against 12,800 for Cherry 2 Pro at 1080p. It is the same model family as the default final and the fastest to return in the bake-off (76 seconds for 10 seconds of film), and Mage's help recommends Cherry 2 for drafts. Magi 2 was the other candidate at 1,800 and 236 seconds. A draft checks staging, cut order and dialogue. It does not predict the final's motion, and the interface says so. The draft reuses the keyframes and the plan, leaves the chosen settings alone, and stays in the saved renders when the final replaces it.
+
+**A flag leads back to the shot.** A flag used to replay the shot and stop there. Fix opens the shot review on the shot the flag names, with the problem beside its fields, and every other flag listed. Editing is free, and the retake can be a draft. The check also returns what the transcriber heard, shown under the dialogue flags, because a flagged line is often a mishearing and the user can judge it in a second.
+
+**The wait shows the plan.** While a film renders, the keyframes play as timed stills with each spoken line as a caption, cut where the plan cuts. It replaces a static card for a wait of several minutes.
+
+**Examples open as projects.** Each gallery film now carries what produced it: storyboard, keyframes, shot plan and the result of the check. Opening one costs nothing, and every generating action is disabled because the media is bundled with the app, not hosted on Mage. Market, Quiet and Chase carry the exact plan that rendered them, recovered from the bake-off prompts. Storm and Barista were rendered before plans were saved, so their plan is rebuilt from the storyboard and labelled as such.
+
+**The saved checks are real output.** The frame review ran through the director on four frames a shot. The line matcher ran on a local Parakeet transcript of each film, because no transcription model is configured in this environment. Across the five films the checks raised 16 flags, nine on frames and seven on dialogue. Read against the transcripts, two dialogue flags are real: Market dropped "Out of the way!" and Storm's first line ran into the next shot. The other five are mishearings or a stutter ("'em" for "them", "Saparo" for "Sapporo", "M-my"). The frame flags were not verified one by one. The wrong-way motorcycle that an earlier run caught on Chase was not flagged this time, so the frame review varies between runs.
+
+**A voice per character.** The script gives each character a short voice: age, pitch, texture, pace. It is editable on the cast card and sent to the video model for the characters who speak. A voice is not drawn, so changing one does not mark the page out of date and reaches the film without a redraw. Whether the video model holds a described voice across shots has not been measured.
+
+**Every line gets the time it takes to say.** In the gallery films, voiced lines ran at 2 to 2.8 words a second after a short breath, so a line is allowed 0.6 seconds plus 2.5 words a second. When the plan arrives, code moves half seconds from the shots with the most to spare until each line fits, the same way it already makes the timings add up. The review shows the estimate beside each line and warns when an edit breaks it. Lines written without spaces are counted by character, which is a guess.
+
+**Phone storyboard.** The storyboard screen was 15px wider than a 390px phone, which clipped dialogue fields and delete buttons. The cause was grid columns sized by the intrinsic width of their text fields. On a phone each panel now starts as a few readable lines and opens when tapped.
+
+**Not copied.** Editable speech-bubble layers, a chat agent and one clip per shot. Each works against a single page and a single generation.
+
+## 2026-12-18, sound, style pictures and subtitles
+
+**Films play with sound.** Every player was muted, a leftover from when a film could start on its own. Each play now starts from a tap, which browsers allow with sound, so the attribute is gone and a test fails if it returns.
+
+**A style is a picture and a plain name.** Shonen, shojo and seinen mean nothing to someone who does not read manga. Each style is now a card: one character drawn four ways with that style's own page prompt (GPT Image through Codex, `/public/styles`), a plain name ("Bold action", "Soft and sweet", "Gritty and real", "Painted colour") and the manga term in small type beneath. The workspace and share headers use the plain name.
+
+**Subtitles are timed by a text track and drawn by the page.** The lines are already in the shot plan, so a subtitle is a line shown for the length of its shot, on the cuts the reviewer matched. The cues sit on the video as a native text track, which keeps time exactly. The first version let the browser draw them too, and Chrome lifted the first line above its control bar and left it there after the bar hid, a third of the way up the home player. The page now draws the line itself, 5% up from the bottom at 5.2% of the short side, the same fractions the burned-in copy uses. The page also decides when the control bar shows (paused, pointer moving over the film, keyboard focus), so it lifts the subtitle only for that long, and a film started from a button plays with no bar at all. In fullscreen only the video is visible, so there the browser draws both. The choice is kept in the browser and shared by every player. It starts on for a film voiced in another language, and that film is subtitled with the page's wording: the plan holds the translated line, so the page line is found by speaker, in order.
+
+**Gallery subtitles are timed to the sound.** Plan timing is wrong where a film strays from its plan, and two gallery films do: Storm says "Special delivery" a shot late and Market never says "Out of the way!". Their subtitles are timed from the Parakeet transcripts and leave out the line that is not spoken. A user's film has no transcript with timings in this environment, so its subtitles follow the plan and will show a line the film dropped.
+
+**Burning in happens in the browser.** Download with subtitles decodes the film, draws each line on its frames and encodes it again as H.264 with WebCodecs (Mediabunny), copying the sound untouched. A 15-second 720p film took about five seconds and came out at 6 Mbps against 2.6 for the source, so the second encode costs no visible detail. It needs no server, which matters on Vercel where there is no ffmpeg, and it is free. The copy stays on the page as a link, because a browser can refuse a download that starts seconds after the click. Burned-in text is white with a black edge at 5.2% of the short side, wrapped to even lines.

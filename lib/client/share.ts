@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { panelStarts } from "../film";
+import { subtitleCues, type Cue } from "../subtitles";
 import type { PanelBox } from "./panels";
 import { GALLERY, galleryMedia } from "../gallery";
 import type { Project } from "../types";
@@ -9,6 +10,8 @@ import { currentVersion } from "./store";
 
 /** What a share link shows: the page, and the film if there is one. */
 export interface Shared {
+  /** Set on gallery examples, which can also be opened as a full project. */
+  slug?: string;
   title: string;
   logline: string;
   idea: string;
@@ -18,6 +21,8 @@ export interface Shared {
   posterUrl?: string;
   boxes?: PanelBox[];
   starts?: number[];
+  /** The film's spoken lines and when each is on screen. */
+  cues?: Cue[];
   focus?: number;
   vertical?: boolean;
   approximate?: boolean;
@@ -33,11 +38,15 @@ export interface Shared {
 export async function shareLink(project: Project) {
   const version = currentVersion(project);
   if (!project.script || !version?.url) return null;
+  if (project.example) return location.origin + "/s#g=" + project.example;
   if (version.requestId.startsWith("mock_")) return location.origin + "/s#g=storm";
   const draft = project.films[version.id];
   const film = draft?.takes[draft.chosen]?.url ? draft : draft?.history?.[0];
   const take = film?.takes[film.chosen];
   const script = version.snapshot ?? project.script;
+  const starts = film && take?.url ? (take.starts ?? panelStarts(film.plan, film.seconds, film.keyframes.length)) : undefined;
+  // A film voiced in another language is subtitled with the page's own wording.
+  const cues = film ? subtitleCues(film.plan, starts, film.seconds, film.options.language === "en" ? undefined : script) : [];
   const shared: Shared = {
     title: script.title,
     logline: script.logline,
@@ -46,7 +55,8 @@ export async function shareLink(project: Project) {
     pageUrl: version.url,
     filmUrl: take?.url,
     expires: version.createdAt + 30 * 86400000,
-    starts: film && take?.url ? (take.starts ?? panelStarts(film.plan, film.seconds, film.keyframes.length)) : undefined,
+    starts,
+    cues: cues.length ? cues : undefined,
     vertical: film?.options.format === "9:16",
     approximate: !take?.starts || take.approximate,
     posterUrl: film?.keyframes[0]?.url,
@@ -88,6 +98,10 @@ export async function readShare(hash: string): Promise<Shared | null> {
           .min(1)
           .max(8)
           .refine((v) => v[0] === 0 && v.every((t, i) => !i || t > v[i - 1]))
+          .optional(),
+        cues: z
+          .array(z.object({ from: z.number().min(0).max(31), to: z.number().min(0).max(31), text: z.string().max(300) }))
+          .max(8)
           .optional(),
       })
       .parse(JSON.parse(await unpack(data)));

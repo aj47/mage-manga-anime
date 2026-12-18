@@ -6,9 +6,18 @@ Built on the [Mage API](https://docs.mage.space/api/overview) for the Mage techn
 
 ## Try it in 30 seconds
 
-Open the home page and choose any of the five saved scenes. Tap a panel or scrub the player. The other side follows. Use **Remix this scene** to copy the idea and art style. Watching the examples never starts a job.
+Open the home page and choose any of the five saved scenes. Tap a panel or scrub the player. The other side follows. **See how it was made** opens the scene as a full project: its storyboard, keyframes, shot plan, film and the result of the automatic check. Open the shot plan, or press **Fix shot** on a flag, to see the review screen. Nothing in an example starts a job. **Remix this scene** starts your own from it.
 
-To direct a scene, choose **Storyboard first**. After drawing the page, select a panel and describe an edit. **Review shots first** opens a timed preview of painted stills. Correct the staging of a single frame, then decide whether to render the whole film. Once a take is ready, **Edit panels** switches the page from playback to editing. **Keep** marks a favorite in this browser. Download both files while the results are available.
+To direct a scene, choose **Storyboard first**. After drawing the page, select a panel and describe an edit. **Draft first** renders the film on Cherry 2 at 480p for about an eighth of the final price, so the staging, the cuts and the dialogue can be checked before **Render the final**. **Review shots first** opens a timed preview of painted stills. Correct the staging of a single frame, give a long line more time, then decide whether to render. While a film renders, the same stills play with their lines as captions. Once a take is ready, a flag from the check opens the shot it names. **Edit panels** switches the page from playback to editing. **Keep** marks a favorite in this browser. Films play with their sound. **Subtitles** shows the spoken lines on any film, and **Download with subtitles** saves a copy with them drawn into the picture, made in the browser. Download both files while the results are available.
+
+## Why this is not Story Studio
+
+Mage already has two tools that turn a prompt into a film. [Story Studio](https://www.mage.space/help/tools/story-studio) writes 5 to 20 scene scripts and generates each scene as its own clip. [Sidekick](https://docs.mage.space/features/sidekick) is an agent that plans, generates, edits and checks a production by conversation. Koma is narrower, and built around the page:
+
+- **The manga page is the source and the player.** The film is made from a page you can read and edit, and a panel is a control: tap it and the film jumps to its shot.
+- **One generation, not a clip per scene.** Every shot renders in a single multi-shot take, so voices, score and character designs carry across cuts and nothing is stitched.
+- **The expensive step is last and previewed.** The plan is a timed set of stills with the lines on them, free to play and edit, before a draft at about 1,600 gems and a final at about 12,800.
+- **The check is against the script.** A finished take is transcribed and compared line by line with what the plan asked for, and sampled frames are reviewed per shot, with a way back to the shot that failed.
 
 ## How it works
 
@@ -27,13 +36,17 @@ idea ──► director (LLM) ──► script: cast, 4 to 6 panels, dialogue, m
                                │
         director reads the page and keyframes ──► shot plan: camera, action, what moves, lines
                                │
+              every spoken line is given the time it takes to say
               review on request or if direction is uncertain, correct an individual frame
                                │
+              optional: Cherry 2 at 480p ──► a draft of the same shots
                                ▼
         Cherry 2 Pro, keyframes as references ──► one anime film with voices and sound
                                │
                                ▼
         match observed cuts, sample each shot and check English dialogue when enabled
+                               │
+                               └── a flag opens the shot it names for a fix and a retake
 ```
 
 Every Mage generation is asynchronous. The server submits and returns a request id; the browser polls a status route until the result is ready, so no serverless function waits on a video.
@@ -55,7 +68,8 @@ Every Mage generation is asynchronous. The server submits and returns a request 
 | `lib/mage.ts` | Mage client: submit, status, error wording, mock mode |
 | `lib/director.ts` | The LLM calls and their prompts |
 | `lib/prompts.ts` | Page, edit, design sheet, keyframe and film prompts |
-| `lib/models.ts`, `lib/film.ts` | Model presets and the film options |
+| `lib/models.ts`, `lib/film.ts` | Model presets, the film options, the draft tier and line timing |
+| `lib/examples.ts`, `lib/examples/` | What produced each gallery film, so an example opens as a project |
 | `lib/client/` | Browser store (localStorage), polling, generation actions, panel detection, share links |
 | `components/` | Prompt screen, manga page, cast and storyboard editors, film screen |
 | `bakeoff/` | Script that runs candidate models on one fixed story and builds a comparison page |
@@ -70,14 +84,14 @@ pnpm dev
 
 For a fully local session run `MAGE_MOCK=1 pnpm dev`. No keys are required. The mock uses the Storm example for all prompts, with fixed art and film. It exercises the job flow and cannot demonstrate a requested change or a new model's quality. Mock links open the saved example.
 
-For real generation configure the Mage key and an OpenAI-compatible vision director in `.env.local`. A transcription model is optional. Enable `DIRECTOR_TIMESTAMPS=1` only for models supporting segment timestamps via `verbose_json`. Text-only comparisons are marked partial. Visual checks sample four images per shot. Neither check verifies voice identity or lip sync.
+For real generation configure the Mage key and an OpenAI-compatible vision director in `.env.local`. A transcription model is optional: without `DIRECTOR_TRANSCRIBE_MODEL` the dialogue half of the check reports unavailable. Enable `DIRECTOR_TIMESTAMPS=1` only for models supporting segment timestamps via `verbose_json`. Text-only comparisons are marked partial. Visual checks sample four images per shot. Neither check verifies voice identity or lip sync.
 
 ## Verify locally
 
 ```bash
 pnpm lint
 pnpm exec tsc --noEmit
-pnpm test         # workflow, recovery, plan, checks and spending with mocked network
+pnpm test         # workflow, recovery, plan, checks, drafts, examples and spending with mocked network
 pnpm test:cuts    # needs ffmpeg, uses three bundled films and RGB reference thumbnails
 pnpm build
 pnpm test:smoke   # starts and stops a separate loopback server in mock mode

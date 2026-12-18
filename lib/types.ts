@@ -7,7 +7,14 @@ export const ScriptSchema = z.object({
   logline: z.string().max(400),
   setting: z.string().max(600),
   characters: z
-    .array(z.object({ name: z.string().max(40), look: z.string().max(800) }))
+    .array(
+      z.object({
+        name: z.string().max(40),
+        look: z.string().max(800),
+        /** How the character sounds, for the film: age, pitch, texture, pace. */
+        voice: z.string().max(160).optional(),
+      }),
+    )
     .min(1)
     .max(4),
   panels: z
@@ -87,6 +94,8 @@ export interface FilmCheck {
   dialogue?: Coverage;
   visual?: Coverage;
   suspectLines?: { shot: number; problem: string }[];
+  /** What the transcriber heard, so a flagged line can be judged against it. */
+  heard?: string;
   status: "checking" | "done";
   /** Lines the film was told to speak that were not heard in its audio. */
   missing: string[];
@@ -117,6 +126,10 @@ export interface Film {
   history?: Film[];
   repaint?: { index: number; old: Keyframe; correction: string; operation: string };
   touched?: Record<number, string[]>;
+  /** Problems the check found in the take this film is a fix for, shown beside the shots they name. */
+  flags?: { shot: number; problem: string }[];
+  /** The shot the review opens on, 0-based. */
+  focus?: number;
   options: FilmOptions;
   /** True when the user asked to review the shots before rendering. */
   review: boolean;
@@ -132,6 +145,8 @@ export interface Film {
 }
 
 export interface Project {
+  /** Set on a saved gallery example opened as a project: everything can be explored, nothing can be generated. */
+  example?: string;
   receipts?: Record<string, number | null>;
   id: string;
   idea: string;

@@ -7,6 +7,7 @@ import {
   approveStoryboard,
   drawKey,
   drawPage,
+  remixExample,
   resume,
   writeScript,
   reusableFrames,
@@ -16,8 +17,11 @@ import { downloadUrl } from "@/lib/client/api";
 import { describeBox, type PanelBox } from "@/lib/client/panels";
 import { shareLink } from "@/lib/client/share";
 import { currentVersion, patchProject } from "@/lib/client/store";
+import { exampleRebuilt } from "@/lib/examples";
 import { DEFAULT_FILM_OPTIONS, GEMS, panelStarts } from "@/lib/film";
+import { GALLERY } from "@/lib/gallery";
 import { getStyle } from "@/lib/styles";
+import { subtitleCues } from "@/lib/subtitles";
 import type { Project } from "@/lib/types";
 import { CastEditor } from "./CastEditor";
 import { FilmScreen } from "./FilmScreen";
@@ -59,6 +63,8 @@ export function Workspace({ project }: { project: Project }) {
   useEffect(() => resume(project.id), [project.id]);
 
   const [editing, setEditing] = useState(false);
+  // A saved example: explore the page, film, shot plan and check, but generate nothing.
+  const locked = !!project.example;
   const version = currentVersion(project);
   const page = version?.status === "ready" ? version : undefined;
   const script = page?.snapshot ?? project.script;
@@ -72,6 +78,14 @@ export function Workspace({ project }: { project: Project }) {
     [film, take],
   );
   const playback = usePlayback(take?.url, starts);
+  // A saved example has subtitles timed to its sound. Otherwise each line gets its shot,
+  // and a film voiced in another language is subtitled with the page's own wording.
+  const cues = useMemo(() => {
+    const example = GALLERY.find((g) => g.slug === project.example);
+    if (example) return example.cues;
+    if (!film || !take?.url) return undefined;
+    return subtitleCues(film.plan, starts, film.seconds, film.options.language === "en" ? undefined : script);
+  }, [project.example, film, take?.url, starts, script]);
   const playing = !!take?.url && !editing;
   const needed = page ? reusableFrames(project, page, options).filter((k) => !k).length : 0;
   const name = slug(script?.title ?? "koma");
@@ -114,13 +128,31 @@ export function Workspace({ project }: { project: Project }) {
     >
       <header className="lg:col-start-2">
         <p className="text-sm font-medium uppercase tracking-[0.2em] text-seal">
-          {getStyle(project.style).label}
+          {getStyle(project.style).plain}
           {script && ` · ${script.panels.length} panels`}
         </p>
         <h1 className="mt-3 font-display text-4xl uppercase leading-none sm:text-6xl">
           {script?.title ?? <span className="text-ash">Untitled scene</span>}
         </h1>
         <p className="mt-4 max-w-2xl text-lg text-fog">{script?.logline ?? project.idea}</p>
+        {locked && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ash bg-coal px-4 py-3 text-sm">
+            <p className="min-w-0 flex-1 basis-72 text-fog">
+              <b className="font-medium text-paper">Saved example.</b> This is what made the film: the storyboard, the
+              keyframes, the shot plan and the check. Tap a panel, open the shot plan, read the flags. Nothing here
+              spends gems.
+            </p>
+            <button
+              type="button"
+              onClick={() => remixExample(project.id)}
+              title="Starts your own scene from this storyboard. You can change it before anything is drawn."
+              className="flex shrink-0 items-center gap-2 rounded-full bg-seal px-4 py-2 font-medium text-white transition hover:brightness-110"
+            >
+              Remix this scene
+              <ArrowRight className="size-4" />
+            </button>
+          </div>
+        )}
       </header>
 
       <section
@@ -154,6 +186,7 @@ export function Workspace({ project }: { project: Project }) {
             <div className="mt-3 flex items-center justify-between gap-3 text-sm">
               <span className="text-fog">{playing ? "Tap a panel to play" : "Select a panel to change"}</span>
               <button
+                hidden={locked}
                 className="underline"
                 onClick={() => {
                   setEditing(!editing);
@@ -183,6 +216,19 @@ export function Workspace({ project }: { project: Project }) {
             <p className="mt-4 text-sm text-fog">
               This is the storyboard. Change the cast and any panel on the right, then draw the page.
             </p>
+          ) : locked ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {page?.url && (
+                <a
+                  href={downloadUrl(page.url, `${name}-page.${extension}`)}
+                  download={`${name}-page.${extension}`}
+                  className="flex items-center gap-2 rounded-full border border-ash px-4 py-2 text-sm transition hover:border-fog"
+                >
+                  <Download className="size-4" />
+                  Download page
+                </a>
+              )}
+            </div>
           ) : (
             <>
               <form
@@ -357,11 +403,15 @@ export function Workspace({ project }: { project: Project }) {
             playback={playback}
             script={script}
             edit={page?.instruction}
+            locked={locked}
+            onRemix={() => remixExample(project.id)}
             warning={
               page?.warning ??
-              (page && !page.snapshot
-                ? "This older page has no saved storyboard. Check the plan against the drawing."
-                : undefined)
+              (exampleRebuilt(project.example)
+                ? "This film was rendered before shot plans were saved. The plan here is rebuilt from the storyboard, so it is close to what the film was given, not a copy."
+                : page && !page.snapshot
+                  ? "This older page has no saved storyboard. Check the plan against the drawing."
+                  : undefined)
             }
             needed={needed}
             projectId={project.id}
@@ -371,11 +421,12 @@ export function Workspace({ project }: { project: Project }) {
             options={options}
             shots={script?.panels.length ?? 0}
             fileName={`${name}-film.mp4`}
+            cues={cues}
             onOptions={(next) => patchProject(project.id, (p) => ({ ...p, filmOptions: next }))}
-            onAnimate={(review) => {
+            onAnimate={(review, extra) => {
               setEditing(false);
               setTarget(null);
-              void animate(project.id, options, review);
+              void animate(project.id, options, review, extra);
             }}
             onChoose={(chosen) =>
               patchProject(project.id, (p) =>
@@ -393,8 +444,10 @@ export function Workspace({ project }: { project: Project }) {
                 <span className="hidden group-open:inline">−</span>
               </summary>
               <p className="mt-3 text-sm text-fog">
-                The storyboard is a separate draft. Redrawing uses this draft. Animation uses the selected page.
-                {page?.snapshot && (
+                {locked
+                  ? "The storyboard and cast this page was drawn from. Changes here stay in this browser."
+                  : "The storyboard is a separate draft. Redrawing uses this draft. Animation uses the selected page."}
+                {page?.snapshot && !locked && (
                   <button
                     type="button"
                     className="ml-2 underline"

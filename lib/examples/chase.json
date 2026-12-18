@@ -1,0 +1,147 @@
+{
+  "idea": "A girl on a rusty motorbike outruns a giant walking machine across a desert highway at sunset.",
+  "style": "shonen",
+  "script": {
+    "title": "Rust Against Giants",
+    "logline": "A scrappy girl on a dying motorbike leads a colossal walking machine down a desert highway toward a broken bridge only she dares to jump.",
+    "setting": "A cracked two-lane highway across red-gold desert at sunset. Long shadows, heat haze, drifting dust; tense, desperate, exhilarating.",
+    "characters": [
+      {
+        "name": "Kaya Voss",
+        "look": "About 16, lean and wiry. Choppy shoulder-length copper-red hair under cracked white goggles, amber eyes. Oversized olive flight jacket over black tank top, tan cargo pants, scuffed brown boots. White bandage across her nose bridge."
+      }
+    ],
+    "panels": [
+      {
+        "shot": "wide establishing shot, low horizon",
+        "description": "Tiny Kaya races down an empty highway on a rust-orange motorbike trailing dust. Behind her, a four-legged walking machine towers over the dunes, its single red eye-lamp glowing. Huge setting sun, heavy black silhouettes.",
+        "dialogue": [],
+        "sfx": "THOOM... THOOM...",
+        "motion": "Slow push-in from high above as Kaya speeds toward camera and the machine strides heavily behind."
+      },
+      {
+        "shot": "low-angle shot from road level, dynamic foreshortening",
+        "description": "A massive steel foot slams onto asphalt just behind Kaya's rear wheel, road chunks exploding upward. Kaya glances back over her shoulder, grinning fiercely, hair whipping. Dense speed lines.",
+        "dialogue": [
+          {
+            "speaker": "Kaya Voss",
+            "line": "Missed me, junk heap!"
+          }
+        ],
+        "sfx": "KRAKOOM!",
+        "motion": "Camera shakes on impact as debris bursts upward and Kaya swerves forward out of frame."
+      },
+      {
+        "shot": "extreme close-up on goggles and eyes",
+        "description": "Kaya's amber eyes narrow behind cracked goggles. The lenses reflect the highway ahead ending at a collapsed bridge over a deep canyon. Sweat on her brow, screentone shadow.",
+        "dialogue": [
+          {
+            "speaker": "Kaya Voss",
+            "line": "The bridge is out..."
+          }
+        ],
+        "sfx": null,
+        "motion": "Fast snap zoom onto her goggles as the broken bridge reflection sharpens and her eyes narrow."
+      },
+      {
+        "shot": "tight close-up on hand and throttle",
+        "description": "Kaya's gloved hand twists the throttle of the rusted, sputtering bike, flakes of rust shaking loose. In the corner, her mouth curls into a reckless smile.",
+        "dialogue": [
+          {
+            "speaker": "Kaya Voss",
+            "line": "Then we fly."
+          }
+        ],
+        "sfx": "VRRRAAAM!",
+        "motion": "Camera tilts from her twisting hand up to her smile as the engine roars and the frame vibrates."
+      },
+      {
+        "shot": "full-bleed wide shot, low angle from canyon below",
+        "description": "Kaya and the bike soar across the bridge gap, black silhouette against the blazing sun. Behind, the giant machine teeters at the broken edge, red eye flaring, one leg slipping into the canyon.",
+        "dialogue": [],
+        "sfx": "GRRRNNK—",
+        "motion": "Slow-motion crane up as Kaya arcs across the sun while the machine topples backward into the canyon."
+      }
+    ]
+  },
+  "plan": {
+    "shots": [
+      {
+        "seconds": 2.5,
+        "camera": "Slow push-in from high, low horizon, drifting toward the highway and sun.",
+        "action": "Kaya, copper-red hair and olive jacket, crouches lower over the rust-orange bike and races away from camera down the centre of the cracked highway toward the setting sun, holding her lane as she shrinks along the road, still on the asphalt at the cut.",
+        "moving": "The walker's front right leg lifts, swings forward and slams into the sand, dust bursting out and rolling low; its red eye-lamp pulses; antennas on its back sway with each step; heat haze shimmers over the road; desert scrub shivers; a dust plume trails Kaya's rear wheel and thins.",
+        "line": null
+      },
+      {
+        "seconds": 3.5,
+        "camera": "Low road-level angle, violent camera shake on impact, then tracking alongside.",
+        "action": "The giant steel foot drops in a blur and smashes the asphalt just behind Kaya's rear wheel; one high-contrast impact frame; she twists her torso to glance back over her shoulder, grins wide and shouts, then snaps forward and swerves right along the road out of frame.",
+        "moving": "Asphalt chunks blast upward from the crater, tumble and rain back onto the road; cracks spider outward; Kaya's hair and torn jacket hem whip back and flap; rear tyre spins with speed lines streaking past; exhaust coughs smoke; dust rolls off the foot and drifts.",
+        "line": {
+          "speaker": "Kaya Voss",
+          "tone": "cocky, laughing taunt over engine noise",
+          "text": "Missed me, junk heap!"
+        }
+      },
+      {
+        "seconds": 2.5,
+        "camera": "Fast snap zoom into the cracked goggle lenses, then hold.",
+        "action": "Kaya's amber eyes widen for a beat at what's ahead, then the brows pull down and the lids narrow into a hard, focused squint as she speaks low; her jaw sets and she holds still.",
+        "moving": "The reflected highway rushes toward the broken bridge, the gap growing larger in both lenses; sunlight glints along the cracks in the glass; loose copper strands lash across the goggle frame; a bead of sweat swells on her brow and runs down past the bandage.",
+        "line": {
+          "speaker": "Kaya Voss",
+          "tone": "quiet, grim realisation",
+          "text": "The bridge is out..."
+        }
+      },
+      {
+        "seconds": 2.5,
+        "camera": "Tilt up fast from her gloved fist to her grin, frame vibrating.",
+        "action": "Kaya, fingerless black glove on the rusted grip, tightens her fist, then wrenches the throttle back hard in one sharp twist; her shoulders hunch forward over the bars as her mouth curls into a reckless toothy grin and she says the line.",
+        "moving": "Rust flakes shake off the handlebar and scatter in the wind; the throttle cable jerks taut; the whole bike shudders with the engine's roar; her copper hair streams back; torn jacket shreds flutter; dust whips across the canyon behind her.",
+        "line": {
+          "speaker": "Kaya Voss",
+          "tone": "grinning, reckless certainty",
+          "text": "Then we fly."
+        }
+      },
+      {
+        "seconds": 4,
+        "camera": "Slow-motion crane up from the canyon, rising with the bike's arc.",
+        "action": "Kaya launches off the left cliff edge and arcs right across the sun, hair streaming, front wheel lifting at the peak, then the bike tips nose-down and drops onto the broken bridge deck on the right, rear wheel touching first, suspension compressing, then rebounding as she rides on.",
+        "moving": "The walker's front leg slips off the crumbling left edge, its body tilting forward and lurching back as its red eye flares; rock and rubble break from the cliff and tumble into the canyon; dust spills down the face; rebar on the bridge stub quivers; clouds drift; the river glitters far below.",
+        "line": null
+      }
+    ],
+    "sound": "Desert wind and the bike's sputtering two-stroke whine run under the heavy THOOM of footfalls, a crushing KRAKOOM with clattering debris, a tight silence on the goggles, a screaming VRRRAAAM throttle rev, then a grinding metal GRRRNNK and falling rock under a surging brass-and-drums shonen theme that peaks on the jump."
+  },
+  "rebuilt": false,
+  "options": {
+    "format": "16:9",
+    "language": "en",
+    "model": "cherry-2-pro",
+    "resolution": "720p",
+    "takes": 1
+  },
+  "seconds": 15,
+  "check": {
+    "status": "done",
+    "visual": "complete",
+    "dialogue": "complete",
+    "issues": [
+      {
+        "shot": 2,
+        "problem": "The giant foot and its crater vanish, leaving smooth, unbroken asphalt where it just smashed down."
+      }
+    ],
+    "suspectLines": [
+      {
+        "shot": 2,
+        "problem": "Check the wording or timing of “Missed me, junk heap!”."
+      }
+    ],
+    "missing": [],
+    "heard": "Mr. Miss me, Junk Hack! The bridge is out. Then we fly."
+  }
+}

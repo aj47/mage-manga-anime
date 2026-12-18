@@ -3,7 +3,19 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, RotateCw } from "lucide-react";
 import { approveShots, editPlan, redoKeyframe, restoreFilm, recoverRepaint } from "@/lib/client/actions";
-import { GEMS, estimateFilm, gems, filmSeconds, shotTimes, type Shot } from "@/lib/film";
+import {
+  GEMS,
+  draftOptions,
+  estimateFilm,
+  fitLines,
+  gems,
+  filmSeconds,
+  isDraft,
+  lineSeconds,
+  shotTimes,
+  tightLines,
+  type Shot,
+} from "@/lib/film";
 import type { Script, Film } from "@/lib/types";
 
 const field =
@@ -21,21 +33,31 @@ export function ShotsReview({
   film,
   warning,
   script,
+  locked,
+  onRemix,
 }: {
   script?: Script;
   projectId: string;
   versionId: string;
   film: Film;
   warning?: string;
+  /** A saved example: the plan can be read and edited, but nothing is painted or rendered. */
+  locked?: boolean;
+  onRemix?: () => void;
 }) {
   const plan = film.plan!;
   const seconds = filmSeconds(plan.shots.length, film.options.model);
   const times = shotTimes(plan, seconds);
   const painting = !!film.repaint || film.keyframes.some((frame) => !frame.url);
   const [preview, setPreview] = useState(false);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(Math.min(film.focus ?? 0, plan.shots.length - 1));
   const [fixes, setFixes] = useState<Record<number, string>>({});
   const concerns = plan.concerns ?? [];
+  // Problems the check found in the take being fixed, and lines that will not fit their shot.
+  const flags = film.flags ?? [];
+  const tight = tightLines(plan, seconds);
+  const marked = (index: number) =>
+    flags.some((f) => f.shot === index + 1) || tight.some((t) => t.shot === index + 1);
   const duration = times[selected].to - times[selected].from;
   useEffect(() => {
     if (!preview) return;
@@ -64,10 +86,49 @@ export function ShotsReview({
       <p className="my-3 text-sm text-fog">
         Timing preview · {seconds}s of still frames. Pick a shot to change its motion before rendering.
       </p>
-      {(warning || plan.fallback || film.error || concerns.length > 0) && (
+      {(warning || plan.fallback || film.error || concerns.length > 0 || flags.length > 0 || tight.length > 0) && (
         <aside className="mb-4 rounded-xl border border-orange-400/40 bg-orange-400/10 p-4 text-sm" role="status">
-          <strong>Review before spending gems</strong>
+          <strong>{locked ? "Notes on this plan" : "Review before spending gems"}</strong>
           {warning && <p>{warning}</p>}
+          {flags.length > 0 && (
+            <p className="mt-2 text-fog">
+              {locked ? "Flagged by the check on this film." : "Flagged in the last take. Change the shot it names, then render."}
+            </p>
+          )}
+          {flags.map((flag, i) => (
+            <button
+              key={"flag" + i}
+              className="mt-1 block text-left underline"
+              onClick={() => {
+                setSelected(flag.shot - 1);
+                setPreview(false);
+              }}
+            >
+              Shot {flag.shot} · {flag.problem}
+            </button>
+          ))}
+          {tight.map((line) => (
+            <button
+              key={"tight" + line.shot}
+              className="mt-2 block text-left underline"
+              onClick={() => {
+                setSelected(line.shot - 1);
+                setPreview(false);
+              }}
+            >
+              Shot {line.shot} · The line needs about {line.need}s and the shot has {line.has}s.
+            </button>
+          ))}
+          {tight.length > 0 && (
+            <button
+              type="button"
+              disabled={painting}
+              onClick={() => editPlan(projectId, versionId, (p) => fitLines(p, seconds))}
+              className="mt-2 rounded-full border border-orange-300/60 px-3 py-1 text-xs hover:border-orange-200"
+            >
+              Make room for every line
+            </button>
+          )}
           {plan.fallback && (
             <p>
               Visual direction was unavailable. This draft uses the storyboard. Verify every line, speaker and movement
@@ -113,7 +174,9 @@ export function ShotsReview({
             key={i}
             aria-label={"Review shot " + (i + 1)}
             aria-pressed={selected === i}
-            className={"min-w-0 flex-1 overflow-hidden rounded border-2 " + (selected === i ? "border-seal" : "border-ash")}
+            className={
+              "relative min-w-0 flex-1 overflow-hidden rounded border-2 " + (selected === i ? "border-seal" : "border-ash")
+            }
             onClick={() => {
               setPreview(false);
               setSelected(i);
@@ -121,6 +184,7 @@ export function ShotsReview({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {k.url && <img className="aspect-video w-full object-cover" src={k.url} alt="" />}
+            {marked(i) && <span className="absolute right-1 top-1 size-2 rounded-full bg-orange-400" title="Needs a look" />}
             <span className="text-xs">
               {i + 1} · {times[i].to - times[i].from}s
             </span>
@@ -153,6 +217,8 @@ export function ShotsReview({
             const frame = film.keyframes[index];
             const suggestion = concerns.find((c) => c.shot === index + 1)?.fix ?? "";
             const correction = fixes[index] ?? suggestion;
+            const need = lineSeconds(shot.line?.text ?? "");
+            const has = times[index].to - times[index].from;
             return (
               <li key={index} className="grid gap-3 rounded-xl border border-ash bg-coal p-3 sm:grid-cols-[13rem_1fr]">
                 <div>
@@ -185,8 +251,8 @@ export function ShotsReview({
                     </span>
                     <button
                       type="button"
-                      disabled={!frame?.url}
-                      title={`Paint this frame again, about ${GEMS.keyframe} gems`}
+                      disabled={!frame?.url || locked}
+                      title={locked ? "Saved example. Remix it to repaint frames." : `Paint this frame again, about ${GEMS.keyframe} gems`}
                       onClick={() => void redoKeyframe(projectId, versionId, index, correction)}
                       className="flex items-center gap-1.5 rounded-md border border-ash px-2 py-1 text-xs transition enabled:hover:border-fog disabled:opacity-40"
                     >
@@ -196,7 +262,14 @@ export function ShotsReview({
                   </div>
                 </div>
 
-                <div className="grid gap-2">
+                <div className="grid min-w-0 gap-2">
+                  {flags
+                    .filter((flag) => flag.shot === index + 1)
+                    .map((flag, i) => (
+                      <p key={i} className="rounded-md border border-orange-400/40 bg-orange-400/10 px-2.5 py-1.5 text-sm text-orange-200">
+                        Last take · {flag.problem}
+                      </p>
+                    ))}
                   <label>
                     <span className={label}>
                       Relative duration · {times[index].to - times[index].from}s of {seconds}s
@@ -280,6 +353,12 @@ export function ShotsReview({
                         className={`${field} min-w-40 flex-1`}
                       />
                     </div>
+                    {need > 0 && (
+                      <p className={"mt-1.5 text-xs " + (need > has ? "text-orange-300" : "text-fog")}>
+                        About {need}s to say · this shot has {has}s
+                        {need > has && ". Shorten the line or give the shot more time."}
+                      </p>
+                    )}
                   </div>
                 </div>
               </li>
@@ -297,19 +376,45 @@ export function ShotsReview({
           />
         </label>
       </fieldset>
-      <div className="sticky bottom-0 -mx-2 mt-4 flex items-center justify-end gap-4 bg-gradient-to-t from-ink via-ink to-transparent px-2 pb-4 pt-8">
-        <span className="text-sm text-fog">
-          {painting ? "Painting the new frame" : `About ${gems(estimateFilm(film.options, plan.shots.length, 0))} gems`}
-        </span>
-        <button
-          type="button"
-          disabled={painting || preview}
-          onClick={() => void approveShots(projectId)}
-          className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
-        >
-          Render the film
-          <ArrowRight className="size-4" />
-        </button>
+      <div className="sticky bottom-0 -mx-2 mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 bg-gradient-to-t from-ink via-ink to-transparent px-2 pb-4 pt-8">
+        {locked ? (
+          <>
+            <span className="text-sm text-fog">
+              Saved example. Edits stay in this browser and nothing renders.{" "}
+              {onRemix && (
+                <button type="button" onClick={onRemix} className="text-paper underline">
+                  Remix it to render your own
+                </button>
+              )}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-sm text-fog">
+              {painting ? "Painting the new frame" : `About ${gems(estimateFilm(film.options, plan.shots.length, 0))} gems`}
+            </span>
+            {!isDraft(film.options) && (
+              <button
+                type="button"
+                disabled={painting || preview}
+                title="Cherry 2 at 480p. Check the staging, the cuts and the dialogue before paying for the final."
+                onClick={() => void approveShots(projectId, true)}
+                className="rounded-full border border-fog/50 px-4 py-3 text-sm transition enabled:hover:border-paper disabled:opacity-40"
+              >
+                Draft · ~{gems(estimateFilm(draftOptions(film.options), plan.shots.length, 0))} gems
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={painting || preview}
+              onClick={() => void approveShots(projectId)}
+              className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
+            >
+              {isDraft(film.options) ? "Render the draft" : "Render the film"}
+              <ArrowRight className="size-4" />
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

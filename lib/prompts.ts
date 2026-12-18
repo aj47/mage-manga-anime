@@ -103,7 +103,13 @@ const stop = (text: string) => text.trim().replace(/[.!?]*$/, ".");
  * gets wrong out of its hands: the time ranges always add up to the clip length, every
  * shot names its reference image, and the format never drifts.
  */
-export function renderPlan(plan: Plan, styleId: string, seconds: number, language: string) {
+export function renderPlan(
+  plan: Plan,
+  styleId: string,
+  seconds: number,
+  language: string,
+  voices: { name: string; voice?: string }[] = [],
+) {
   const times = shotTimes(plan, seconds);
   const lines = plan.shots.map((shot, index) => {
     const speech = shot.line?.text.trim()
@@ -112,7 +118,13 @@ export function renderPlan(plan: Plan, styleId: string, seconds: number, languag
     return `Shot ${index + 1} (${times[index].from}s to ${times[index].to}s). Key pose: reference image ${index + 1}. Camera: ${stop(shot.camera)} Action: ${stop(shot.action)} Secondary motion: ${stop(shot.moving)}${speech}`;
   });
   const sound = plan.sound.replace(/\s*No other spoken lines\.?\s*$/i, "");
-  return `${filmOpening(styleId, seconds, plan.shots.length, language)}\n\n${lines.join("\n\n")}\n\nSound: ${stop(sound)} No other spoken lines.`;
+  // Only the characters who speak get a voice note, so the prompt never describes a voice nobody uses.
+  const speakers = new Set(plan.shots.flatMap((s) => (s.line?.text.trim() ? [s.line.speaker.trim().toLowerCase()] : [])));
+  const cast = voices.filter((v) => v.voice?.trim() && speakers.has(v.name.trim().toLowerCase()));
+  const voiced = cast.length
+    ? `\n\nVoices, the same in every shot: ${cast.map((v) => `${v.name}: ${stop(v.voice!)}`).join(" ")}`
+    : "";
+  return `${filmOpening(styleId, seconds, plan.shots.length, language)}\n\n${lines.join("\n\n")}${voiced}\n\nSound: ${stop(sound)} No other spoken lines.`;
 }
 
 /**

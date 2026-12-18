@@ -1,0 +1,163 @@
+{
+  "idea": "A chef chases a raccoon that stole the last dumpling through a crowded night market.",
+  "style": "colour",
+  "script": {
+    "title": "The Last Dumpling",
+    "logline": "A furious night-market chef chases a raccoon who stole his last dumpling, only to discover why it needed it.",
+    "setting": "Crowded riverside night market, late evening after rain; red paper lanterns glow on wet cobblestones, steam drifts from stalls, lively chaos softening into tenderness.",
+    "characters": [
+      {
+        "name": "Haru",
+        "look": "Mid-30s man, broad-shouldered, short spiky black hair under a white headband, narrow amber eyes, white chef jacket with rolled sleeves, red apron, black clogs; thin pale scar through left eyebrow."
+      },
+      {
+        "name": "Bandit",
+        "look": "Plump adult raccoon, grey-brown fur, black eye mask, bright gold eyes, ringed tail with five dark bands; notch torn in right ear, frayed blue ribbon scrap tied around neck."
+      }
+    ],
+    "panels": [
+      {
+        "shot": "wide establishing high-angle shot",
+        "description": "The packed night market under strings of red lanterns. At a steaming dumpling stall, Haru turns to serve a customer while Bandit, perched on the counter, reaches toward one lone dumpling in a bamboo steamer.",
+        "dialogue": [],
+        "sfx": "SSHHH",
+        "motion": "Camera cranes down through lantern strings toward the stall as steam billows and Bandit's paw creeps forward."
+      },
+      {
+        "shot": "medium close-up, split focus",
+        "description": "Foreground: Bandit, cheeks puffed, clutching the plump dumpling, gold eyes glinting. Background: Haru spins around, mouth wide in outrage, ladle raised, warm lantern light on his scarred brow.",
+        "dialogue": [
+          {
+            "speaker": "Haru",
+            "line": "Hey! That's my last dumpling!"
+          }
+        ],
+        "sfx": "!!",
+        "motion": "Rack focus from Bandit's guilty face to Haru's furious turn, then Bandit bolts out of frame."
+      },
+      {
+        "shot": "dynamic low-angle tracking shot with speed lines",
+        "description": "Haru vaults over a fruit crate mid-leap, apron flying, as startled shoppers duck. Bandit scurries ahead between legs, dumpling in mouth. Puddles splash and red lanterns streak overhead.",
+        "dialogue": [
+          {
+            "speaker": "Haru",
+            "line": "Out of the way!"
+          }
+        ],
+        "sfx": "KRASH! SPLSH!",
+        "motion": "Camera races alongside at ground level as Haru leaps the crate and Bandit weaves through stomping feet."
+      },
+      {
+        "shot": "medium shot in a narrow alley, backlit",
+        "description": "Haru skids to a stop at a dim alley's end, panting, arms out to grab. Bandit stands defiant before a cardboard box under a single flickering lantern, ribbon fluttering, refusing to run.",
+        "dialogue": [],
+        "sfx": "SKREE...",
+        "motion": "Haru slides to a halt into frame; camera pushes slowly past him toward Bandit standing guard."
+      },
+      {
+        "shot": "warm close-up, low angle from inside the box",
+        "description": "Three tiny raccoon kits share the torn dumpling in the box. Haru crouches beside Bandit, anger melted into a sheepish smile, offering a second dumpling from his apron pocket. Golden lantern light bathes them.",
+        "dialogue": [
+          {
+            "speaker": "Haru",
+            "line": "Fine. Keep it. Bring them back tomorrow."
+          }
+        ],
+        "sfx": "nom nom",
+        "motion": "Camera slowly pulls up and back as kits nibble, Haru extends the dumpling, and Bandit cautiously accepts it."
+      }
+    ]
+  },
+  "plan": {
+    "shots": [
+      {
+        "seconds": 2.5,
+        "camera": "Crane down fast through lantern strings toward the dumpling stall counter.",
+        "action": "Haru, white headband, leans left handing a bun to the kimono girl and laughs. On the wet counter Bandit, ringed tail raised, crouches low, creeps forward along the planks, stretches one paw out and freezes inches from the lone steamer dumpling.",
+        "moving": "Steam billows from bamboo steamers and thins upward; red lanterns sway on their cords; umbrella-carrying shoppers stroll along the riverside path; river reflections ripple; drips fall from the wet awning; noren curtains stir.",
+        "line": null
+      },
+      {
+        "seconds": 3,
+        "camera": "Rack focus from Bandit's face to Haru, then quick whip right.",
+        "action": "Bandit, torn ear, chews with puffed cheeks, eyes darting sideways. Behind, Haru spins from the stall, headband tails whipping, ladle swung up, and shouts. Bandit flinches, clutches the dumpling tight and bolts left out of frame.",
+        "moving": "Headband tails swing and settle late; steam curls off the stall pot; lanterns sway overhead; blurred shoppers pass in the background; sweat drops fly off Haru's brow; the ragged blue ribbon flaps as Bandit flees.",
+        "line": {
+          "speaker": "Haru",
+          "tone": "outraged bellow",
+          "text": "Hey! That's my last dumpling!"
+        }
+      },
+      {
+        "seconds": 3,
+        "camera": "Fast ground-level tracking shot racing right alongside the runners.",
+        "action": "Haru, red apron, plants a clog on the cobbles, springs over the fruit crate with an arm smeared forward in a grab, sails across and lands splashing beyond it. Bandit scurries right along the street ahead, dumpling in mouth, weaving between legs.",
+        "moving": "The crate tips and topples; apples tumble out and roll across the wet stones; puddles burst up at each footfall and fall back; startled shoppers duck and recoil; lanterns streak past overhead; apron and headband whip back.",
+        "line": {
+          "speaker": "Haru",
+          "tone": "breathless shout",
+          "text": "Out of the way!"
+        }
+      },
+      {
+        "seconds": 2.5,
+        "camera": "Slow push forward past Haru's shoulder toward Bandit.",
+        "action": "Haru skids along the wet alley cobbles, clogs sliding, arms flung wide, and halts panting. Bandit plants all four paws in front of the cardboard box, fur bristling, tail raised, and holds his ground, staring up.",
+        "moving": "Water sprays from the skid and settles; the wall lantern flickers and its glow pulses on the puddles; ivy leaves sway and drip; the blue ribbon flutters; Haru's apron ties swing and settle; mist drifts down the alley.",
+        "line": null
+      },
+      {
+        "seconds": 4,
+        "camera": "Slow pull up and back from inside the box.",
+        "action": "Haru, scarred brow, crouches at the box, scratches the back of his head and smiles. He extends a steaming dumpling on his open palm. Bandit looks from him to the kits, leans in and takes it carefully in both paws.",
+        "moving": "Three kits nibble their dumpling pieces, cheeks bobbing; crumbs drop into the box; steam curls off the offered dumpling; water drips from the box flaps; the alley lantern glows and flickers; whiskers twitch.",
+        "line": {
+          "speaker": "Haru",
+          "tone": "soft, sheepish warmth",
+          "text": "Fine. Keep it. Bring them back tomorrow."
+        }
+      }
+    ],
+    "sound": "Bustling market chatter, sizzling steamers and dripping rain open on a playful plucked-string theme that races into percussive chase drums with crate crashes and puddle splashes, drops to a lone dripping alley hum, and resolves into tender strings over tiny nom-nom chewing sounds."
+  },
+  "rebuilt": false,
+  "options": {
+    "format": "16:9",
+    "language": "en",
+    "model": "cherry-2-pro",
+    "resolution": "720p",
+    "takes": 1
+  },
+  "seconds": 15,
+  "check": {
+    "status": "done",
+    "visual": "complete",
+    "dialogue": "complete",
+    "issues": [
+      {
+        "shot": 5,
+        "problem": "Bandit never takes the dumpling; it is still on Haru's palm at the end."
+      },
+      {
+        "shot": 1,
+        "problem": "Bandit sits upright on the counter instead of creeping forward and reaching for the dumpling."
+      },
+      {
+        "shot": 2,
+        "problem": "Haru's plain white shirt turns into a buttoned chef's jacket."
+      }
+    ],
+    "suspectLines": [
+      {
+        "shot": 3,
+        "problem": "Check the wording or timing of “Out of the way!”."
+      },
+      {
+        "shot": 5,
+        "problem": "Check the wording or timing of “Fine. Keep it. Bring them back tomorrow.”."
+      }
+    ],
+    "missing": [],
+    "heard": "Hey, that's my last dumpling! Fine. Keep it. Bring 'em back tomorrow."
+  }
+}

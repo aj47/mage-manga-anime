@@ -51,6 +51,7 @@ export const POST = handler(
       visual,
       dialogue,
       suspectLines,
+      heard: speech?.text.slice(0, 1200),
       missing: [],
       issues: vision.status === "fulfilled" ? (vision.value ?? []) : [],
     };

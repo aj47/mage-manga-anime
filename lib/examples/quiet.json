@@ -1,0 +1,168 @@
+{
+  "idea": "Two old friends share one umbrella at a bus stop in the rain and finally admit they are moving to different cities.",
+  "style": "seinen",
+  "script": {
+    "title": "One Umbrella, Two Roads",
+    "logline": "Huddled under one umbrella at a rainy bus stop, two lifelong friends confess they are both leaving town, and part with a gift.",
+    "setting": "A worn suburban bus stop beside a shuttered shop, late evening, heavy rain, sodium streetlight glare on wet asphalt, quiet and melancholic.",
+    "characters": [
+      {
+        "name": "Daisuke",
+        "look": "Late twenties man, tall and lean, short messy black hair, tired narrow dark-brown eyes, charcoal-grey work suit with a loosened navy tie, black canvas messenger bag, thin white scar through his left eyebrow."
+      },
+      {
+        "name": "Kenji",
+        "look": "Late twenties man, stocky and broad-shouldered, buzz-cut brown hair, round warm hazel eyes, olive-green parka over a mustard hoodie, faded jeans, holds a battered dark-red umbrella with a bent rib."
+      }
+    ],
+    "panels": [
+      {
+        "shot": "wide establishing shot",
+        "description": "The rain-lashed bus stop at night, streetlight carving a cone of grey through dense cross-hatched rain. Daisuke and Kenji stand shoulder to shoulder under Kenji's dark-red umbrella, both soaked on their outer shoulders, staring at the empty road.",
+        "dialogue": [],
+        "sfx": "SHAAAA",
+        "motion": "Slow push-in through falling rain toward the two figures as water streams off the umbrella's edge."
+      },
+      {
+        "shot": "medium two-shot, slightly low angle",
+        "description": "Daisuke speaks without looking at Kenji, jaw tight, eyes fixed ahead. Kenji's face, half in deep shadow under the umbrella, turns toward him. A drip falls from the bent umbrella rib between them.",
+        "dialogue": [
+          {
+            "speaker": "Daisuke",
+            "line": "I got the Osaka job. I leave Friday."
+          }
+        ],
+        "sfx": "tik",
+        "motion": "Static frame; Daisuke speaks, Kenji's head turns slowly as a single drip falls between them."
+      },
+      {
+        "shot": "extreme close-up on Kenji's eyes and mouth",
+        "description": "Kenji's hazel eyes widen, then soften into a guilty, crooked half-smile. Rain beads on his buzz-cut and cheek. Heavy hatching around his face, a sliver of streetlight catching his eyes.",
+        "dialogue": [
+          {
+            "speaker": "Kenji",
+            "line": "I'm going too. Sapporo, Sunday."
+          }
+        ],
+        "sfx": null,
+        "motion": "Slow zoom into Kenji's eyes as surprise melts into a rueful smile."
+      },
+      {
+        "shot": "medium shot from behind, framed through the bus shelter glass",
+        "description": "Seen through rain-streaked shelter glass, Daisuke tips his head back and laughs silently, one hand over his eyes. Kenji laughs beside him, shoulders shaking. Distant bus headlights flare on the wet road.",
+        "dialogue": [
+          {
+            "speaker": "Daisuke",
+            "line": "Twenty years, and we both chickened out."
+          }
+        ],
+        "sfx": "heh...",
+        "motion": "Rack focus from rain on the glass to the laughing pair while headlights swell in the background."
+      },
+      {
+        "shot": "cinematic wide panoramic shot",
+        "description": "The bus glows at the curb, doors open. Kenji steps aboard, bareheaded in the downpour, having pressed the dark-red umbrella into Daisuke's hand. Daisuke stands alone beneath it, small in the vast black rain, watching.",
+        "dialogue": [
+          {
+            "speaker": "Kenji",
+            "line": "Keep it. Return it someday."
+          }
+        ],
+        "sfx": "PSSHHH",
+        "motion": "Camera slowly cranes up and back as the bus doors close and Daisuke grips the umbrella, motionless in the rain."
+      }
+    ]
+  },
+  "plan": {
+    "shots": [
+      {
+        "seconds": 2.5,
+        "camera": "Slow push-in from the road toward the shelter, steady.",
+        "action": "Daisuke, black messy hair and grey suit, and Kenji, olive parka holding the red umbrella, stand still on the shelter pavement facing the road; Kenji shifts his grip on the handle, Daisuke exhales and his shoulders sink, both settle into silence.",
+        "moving": "Rain streaks down through the streetlight cone and bursts in splashes on the asphalt; water sheets off the shelter roof edge and umbrella rim; power lines sway; puddle reflections ripple and shimmer; the shop awning drips steadily.",
+        "line": null
+      },
+      {
+        "seconds": 3,
+        "camera": "Static low-angle two-shot, locked off.",
+        "action": "Daisuke, loosened navy tie, keeps his eyes up and ahead, jaw tightens, then he speaks flatly; on 'Friday' Kenji, buzz-cut, turns his head toward him, eyes narrowing, and holds.",
+        "moving": "A drip swells on the umbrella rib tip, falls between them and is gone; rain streaks behind; water beads slide down Daisuke's jacket; the distant streetlight haloes in mist; the umbrella canopy trembles under drops.",
+        "line": {
+          "speaker": "Daisuke",
+          "tone": "flat, tight, not looking over",
+          "text": "I got the Osaka job. I leave Friday."
+        }
+      },
+      {
+        "seconds": 3,
+        "camera": "Slow push-in toward Kenji's hazel eyes.",
+        "action": "Kenji's eyes widen a beat in surprise, his brows lift, then the face eases down into a crooked guilty grin, teeth showing as he speaks, the grin holding at the end.",
+        "moving": "Raindrops run down his cheek and drip from his chin; rain streaks past the shelter roof behind; blurred city lights glow and flicker in the background; his parka hood shifts as his head tilts.",
+        "line": {
+          "speaker": "Kenji",
+          "tone": "sheepish, rueful, half laughing",
+          "text": "I'm going too. Sapporo, Sunday."
+        }
+      },
+      {
+        "seconds": 3,
+        "camera": "Rack focus from rain on the glass to the laughing pair.",
+        "action": "Daisuke, grey suit, snorts, tips his head back and claps a hand over his eyes, laughing open-mouthed; Kenji, olive parka, hunches forward, shoulders shaking, eyes squeezed shut; the laugh peaks then trails off.",
+        "moving": "Rivulets run down the shelter glass and drops slide in crooked paths; rain streaks outside; the bus headlights swell larger as it approaches along the wet road; reflections stretch and brighten on the asphalt; the shelter tube light flickers once.",
+        "line": {
+          "speaker": "Daisuke",
+          "tone": "laughing, broken, bittersweet",
+          "text": "Twenty years, and we both chickened out."
+        }
+      },
+      {
+        "seconds": 3.5,
+        "camera": "Slow crane up and back, widening on the curb.",
+        "action": "Kenji, now bareheaded in the olive parka, climbs the bus step from the curb, grips the rail, twists back to grin and calls out, then turns inside; Daisuke stays planted on the curb under the red umbrella, his grip tightening.",
+        "moving": "Rain hammers down and splashes off the curb and bus roof; the bus doors slide shut with a hiss; interior hand straps sway; the red tail light glows; water drips off the umbrella rim; road reflections ripple.",
+        "line": {
+          "speaker": "Kenji",
+          "tone": "warm, cheeky, hiding sadness",
+          "text": "Keep it. Return it someday."
+        }
+      }
+    ],
+    "sound": "Constant heavy rain roar and drumming on the umbrella, a single crisp drip, two quiet laughs, an approaching bus engine and the pneumatic door hiss, under a sparse melancholic piano that swells softly at the end."
+  },
+  "rebuilt": false,
+  "options": {
+    "format": "16:9",
+    "language": "en",
+    "model": "cherry-2-pro",
+    "resolution": "720p",
+    "takes": 1
+  },
+  "seconds": 15,
+  "check": {
+    "status": "done",
+    "visual": "complete",
+    "dialogue": "complete",
+    "issues": [
+      {
+        "shot": 5,
+        "problem": "Kenji's dark brown buzz-cut looks light blond as he boards the bus."
+      },
+      {
+        "shot": 5,
+        "problem": "The bus destination sign shows garbled, unreadable text."
+      }
+    ],
+    "suspectLines": [
+      {
+        "shot": 3,
+        "problem": "Check the wording or timing of “I'm going too. Sapporo, Sunday.”."
+      },
+      {
+        "shot": 4,
+        "problem": "Check the wording or timing of “Twenty years, and we both chickened out.”."
+      }
+    ],
+    "missing": [],
+    "heard": "Thank you. I got the Osaka job. I leave Friday. I'm going to. Saparo, Sunday. 20 years and we both chick it out. Keep it! Return it someday."
+  }
+}

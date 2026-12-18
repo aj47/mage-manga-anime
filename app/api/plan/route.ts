@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { writePlan } from "@/lib/director";
-import { FilmOptionsSchema, languageName } from "@/lib/film";
+import { FilmOptionsSchema, filmSeconds, fitLines, languageName } from "@/lib/film";
 import { handler } from "@/lib/http";
 import { ScriptSchema } from "@/lib/types";
 
@@ -21,7 +21,9 @@ export const POST = handler(
       options: FilmOptionsSchema,
     })
     .refine(({ script, keyframes }) => script.panels.length === keyframes.length),
-  async ({ script, style, pageUrl, keyframes, options }) => ({
-    plan: await writePlan(script, style, pageUrl, keyframes, languageName(options.language)),
-  }),
+  async ({ script, style, pageUrl, keyframes, options }) => {
+    const plan = await writePlan(script, style, pageUrl, keyframes, languageName(options.language));
+    // The director sets relative lengths; code makes sure each spoken line has time to be said.
+    return { plan: fitLines(plan, filmSeconds(plan.shots.length, options.model)) };
+  },
 );

@@ -51,7 +51,7 @@ Return only a JSON object, no markdown fence, with this shape:
   "logline": string,          // one sentence
   "setting": string,          // place, time of day, weather, mood, in one or two sentences
   "characters": [             // 1 to 3 characters
-    { "name": string, "look": string }
+    { "name": string, "look": string, "voice": string }
   ],
   "panels": [                 // 4 to 6 panels, 5 unless the idea needs otherwise
     {
@@ -68,6 +68,7 @@ Rules:
 - The page tells one small complete beat: set-up, turn, pay-off. The last panel is the strongest image.
 - Vary the framing from panel to panel. Open wide, use at least one close-up.
 - Each character's "look" is a fixed, specific visual description that an artist can redraw identically: apparent age, build, hair style and colour, eyes, outfit, one distinguishing feature. Name colours even though the page may be black and white, because the anime is in colour.
+- Each character's "voice" is how they sound in the anime, at most 10 words: apparent age, pitch, texture and pace, such as "teenage girl, bright and quick, a little breathless".
 - Refer to characters by name in descriptions. Do not use real people, existing franchises or their characters.
 - Use at most one bubble per panel. Dialogue is sparse: at most 9 words a bubble and at most 30 words on the whole page. Many panels have none.
 - Be economical, because every word is drawn or animated: "look" at most 45 words, "description" at most 45 words, "motion" at most 22 words, "setting" at most 30 words.
@@ -105,7 +106,12 @@ export async function writeScript(
       const script = ScriptSchema.parse(parseJson(await chat(SCRIPT_SYSTEM, user, 4000, model)));
       // The user's characters lead the cast exactly as they wrote them, whatever the model returned.
       const rest = script.characters.filter((c) => !cast.some((given) => given.name === c.name));
-      return { ...script, characters: [...cast, ...rest].slice(0, 4) };
+      // The director still writes their voices, since a picture says nothing about how someone sounds.
+      const lead = cast.map((given) => ({
+        ...given,
+        voice: script.characters.find((c) => c.name === given.name)?.voice,
+      }));
+      return { ...script, characters: [...lead, ...rest].slice(0, 4) };
     } catch (error) {
       lastError = error;
     }
@@ -167,18 +173,27 @@ the requested edit is visible, the count matches and every bubble is legible. Tr
     ),
   );
   if (result.script.panels.length !== script.panels.length) throw new Error("The panel count changed.");
+  // A voice is not drawn, so a page edit never changes it: carry it over by name.
+  const edited: Script = {
+    ...result.script,
+    characters: result.script.characters.map((c) => ({
+      ...c,
+      voice: script.characters.find((old) => old.name === c.name)?.voice ?? c.voice,
+    })),
+  };
+  const drawn = (cast: Script["characters"]) => JSON.stringify(cast.map((c) => [c.name, c.look]));
   const global =
     result.script.setting !== script.setting ||
     result.changed.some((i) => i > script.panels.length) ||
     result.globalChange ||
     !result.verified ||
     !result.changed.length ||
-    JSON.stringify(script.characters) !== JSON.stringify(result.script.characters);
+    drawn(script.characters) !== drawn(edited.characters);
   return {
-    script: result.script,
+    script: edited,
     warning: result.verified ? undefined : warning,
     changed: script.panels.flatMap((panel, i) =>
-      global || result.changed.includes(i + 1) || JSON.stringify(panel) !== JSON.stringify(result.script.panels[i])
+      global || result.changed.includes(i + 1) || JSON.stringify(panel) !== JSON.stringify(edited.panels[i])
         ? [i]
         : [],
     ),
@@ -217,7 +232,7 @@ reference pose during the action. Give the most important gesture room to land. 
 a drop forms, travels and falls, fabric settles. Preserve intentional stillness. Never force a camera move.
 Favor short concrete instructions. For quiet dialogue, allow holds. For action, keep the destination clear.
 
-"line": at most one spoken line per shot, and every line lettered on the page must appear in some shot. "tone" is a few words on how it is said. If the dialogue language is not English, translate the line into natural speech in that language, written in its own script.
+"line": at most one spoken line per shot, and every line lettered on the page must appear in some shot. "tone" is a few words on how it is said, in keeping with the character's "voice" when the script gives one. If the dialogue language is not English, translate the line into natural speech in that language, written in its own script.
 
 Always:
 - Describe change, not appearance. Do not restate what the keyframe shows.

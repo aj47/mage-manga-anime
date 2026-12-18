@@ -1,0 +1,170 @@
+{
+  "idea": "A shy robot barista serves its very first customer on a rainy night.",
+  "style": "shojo",
+  "script": {
+    "title": "First Cup, First Spark",
+    "logline": "A nervous robot barista pours her first-ever cup of coffee for a lonely rainy-night customer and finds an unexpected spark of connection.",
+    "setting": "A tiny corner café glowing warm against a rain-soaked street at night, windows fogged, soft bell chime, quiet and intimate.",
+    "characters": [
+      {
+        "name": "Mimosa",
+        "look": "Small robot barista, 15-year-old frame, soft round body, pale porcelain-white finish, huge lavender optical eyes, short bobbed hair made of thin copper wire curls, apron with a stitched daisy, chest panel glowing pale pink when flustered."
+      },
+      {
+        "name": "Wren",
+        "look": "Teen boy, lanky build, damp black hair sticking to his forehead, tired dark-brown eyes, oversized gray coat soaked at the shoulders, scarf trailing loose threads, quiet tired smile."
+      }
+    ],
+    "panels": [
+      {
+        "shot": "wide establishing shot",
+        "description": "Rain streaks down the café window; Mimosa stands alone behind the counter, polishing a cup, flower screentone petals drifting across the panel for atmosphere.",
+        "dialogue": [],
+        "sfx": "shhh (rain)",
+        "motion": "Camera glides through falling rain toward the glowing window, settling on Mimosa inside."
+      },
+      {
+        "shot": "medium shot, door opening",
+        "description": "Wren steps in, dripping wet, bell jingling above; Mimosa freezes mid-polish, eyes widening into sparkling saucer shapes.",
+        "dialogue": [
+          {
+            "speaker": "Wren",
+            "line": "Um... still open?"
+          }
+        ],
+        "sfx": "chirin",
+        "motion": "Door swings open, wind and rain gust in, Mimosa's whole body stiffens in surprise."
+      },
+      {
+        "shot": "extreme close-up on eyes",
+        "description": "Mimosa's lavender eyes shimmer with tiny reflected sparkles, chest panel blushing soft pink light, screentone flowers blooming around her face.",
+        "dialogue": [
+          {
+            "speaker": "Mimosa",
+            "line": "M-my first customer..."
+          }
+        ],
+        "sfx": null,
+        "motion": "Slow push-in on her eyes as the blush-light pulses brighter with her nervous breath."
+      },
+      {
+        "shot": "low-angle full body shot",
+        "description": "Mimosa trembles pouring coffee with exaggerated care, steam curling upward, petals and sparkle tones swirling around the cup like it's sacred.",
+        "dialogue": [],
+        "sfx": "toku toku",
+        "motion": "Camera tilts up following the pour, steam rising past Mimosa's determined, blushing face."
+      },
+      {
+        "shot": "two-shot, close over counter",
+        "description": "Wren sips, eyes softening with surprise and warmth; Mimosa watches breathlessly, hands clasped, sparkles bursting faintly around her head.",
+        "dialogue": [
+          {
+            "speaker": "Wren",
+            "line": "...This is the best I've had."
+          }
+        ],
+        "sfx": null,
+        "motion": "Camera orbits slightly as Wren's tired face melts into a genuine smile."
+      },
+      {
+        "shot": "wide final panel, window view",
+        "description": "Outside rain softens to drizzle; inside, Mimosa beams with her whole glowing chest-light, cup steam and flower petals filling the warm room.",
+        "dialogue": [],
+        "sfx": null,
+        "motion": "Camera pulls back slowly through the window, leaving the two framed in golden light as rain fades."
+      }
+    ]
+  },
+  "plan": {
+    "concerns": [],
+    "shots": [
+      {
+        "seconds": 3,
+        "camera": "wide establishing shot",
+        "action": "Camera glides through falling rain toward the glowing window, settling on Mimosa inside.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": null
+      },
+      {
+        "seconds": 4,
+        "camera": "medium shot, door opening",
+        "action": "Door swings open, wind and rain gust in, Mimosa's whole body stiffens in surprise.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Wren",
+          "tone": "in English",
+          "text": "Um... still open?"
+        }
+      },
+      {
+        "seconds": 4,
+        "camera": "extreme close-up on eyes",
+        "action": "Slow push-in on her eyes as the blush-light pulses brighter with her nervous breath.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Mimosa",
+          "tone": "in English",
+          "text": "M-my first customer..."
+        }
+      },
+      {
+        "seconds": 3,
+        "camera": "low-angle full body shot",
+        "action": "Camera tilts up following the pour, steam rising past Mimosa's determined, blushing face.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": null
+      },
+      {
+        "seconds": 4,
+        "camera": "two-shot, close over counter",
+        "action": "Camera orbits slightly as Wren's tired face melts into a genuine smile.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": {
+          "speaker": "Wren",
+          "tone": "in English",
+          "text": "...This is the best I've had."
+        }
+      },
+      {
+        "seconds": 3,
+        "camera": "wide final panel, window view",
+        "action": "Camera pulls back slowly through the window, leaving the two framed in golden light as rain fades.",
+        "moving": "Natural secondary movement that settles with the action",
+        "line": null
+      }
+    ],
+    "sound": "Voiced dialogue, fitting sound effects and a short score that builds to the final shot."
+  },
+  "rebuilt": true,
+  "options": {
+    "format": "16:9",
+    "language": "en",
+    "model": "cherry-2-pro",
+    "resolution": "1080p",
+    "takes": 1
+  },
+  "seconds": 20,
+  "check": {
+    "status": "done",
+    "visual": "complete",
+    "dialogue": "complete",
+    "issues": [
+      {
+        "shot": 6,
+        "problem": "Only Mimosa is framed in the window; Wren has vanished from the scene entirely."
+      },
+      {
+        "shot": 2,
+        "problem": "Mimosa's hair shifts from dark auburn in shot 1 to pale peach-pink here."
+      }
+    ],
+    "suspectLines": [
+      {
+        "shot": 3,
+        "problem": "Check the wording or timing of “M-my first customer...”."
+      }
+    ],
+    "missing": [],
+    "heard": "Um, still open? My first customer. This is the best I've had."
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { editScript } from "@/lib/client/actions";
 import type { Project, Script } from "@/lib/types";
 
@@ -15,6 +16,19 @@ const field =
  */
 export function StoryboardEditor({ project }: { project: Project }) {
   const script = project.script!;
+  // On a phone every panel starts as a few readable lines and opens when tapped, so the
+  // storyboard is a page to read before it is a form to fill. Wider screens start open.
+  const [open, setOpen] = useState<Set<number>>(() =>
+    typeof window !== "undefined" && window.matchMedia?.("(min-width: 640px)").matches
+      ? new Set(script.panels.map((_, i) => i))
+      : new Set(),
+  );
+  const toggle = (index: number) =>
+    setOpen((old) => {
+      const next = new Set(old);
+      if (!next.delete(index)) next.add(index);
+      return next;
+    });
   const setPanels = (change: (panels: Panel[]) => Panel[]) =>
     editScript(project.id, (s) => ({ ...s, panels: change(s.panels) }));
   const setPanel = (index: number, change: Partial<Panel>) =>
@@ -29,9 +43,40 @@ export function StoryboardEditor({ project }: { project: Project }) {
   return (
     <ol className="space-y-3">
       {script.panels.map((panel, index) => (
-        <li key={index} className="grid grid-cols-[2rem_1fr] rounded-xl border border-ash bg-coal p-3">
+        <li key={index} className="grid grid-cols-[2rem_minmax(0,1fr)] rounded-xl border border-ash bg-coal p-3">
+          {!open.has(index) ? (
+            <button
+              type="button"
+              aria-expanded={false}
+              aria-label={`Edit panel ${index + 1}`}
+              onClick={() => toggle(index)}
+              className="col-span-2 grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-0 text-left"
+            >
+              <span className="font-display text-2xl leading-none text-fog">{index + 1}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs uppercase tracking-wider text-fog">{panel.shot}</span>
+                <span className="mt-1 line-clamp-2 text-sm">{panel.description || "Nothing drawn yet"}</span>
+                {panel.dialogue.map((line, i) => (
+                  <span key={i} className="mt-1 block truncate text-sm text-fog">
+                    {line.speaker} · “{line.line}”
+                  </span>
+                ))}
+              </span>
+              <ChevronDown className="ml-2 size-4 text-fog" />
+            </button>
+          ) : (
+            <>
           <div className="flex flex-col items-start gap-1.5">
-            <span className="font-display text-2xl leading-none text-fog">{index + 1}</span>
+            <button
+              type="button"
+              aria-expanded
+              aria-label={`Collapse panel ${index + 1}`}
+              onClick={() => toggle(index)}
+              className="flex items-center font-display text-2xl leading-none text-fog transition hover:text-paper"
+            >
+              {index + 1}
+              <ChevronUp className="size-3.5" />
+            </button>
             <button type="button" aria-label="Move panel up" disabled={index === 0} onClick={() => move(index, -1)} className="text-fog transition enabled:hover:text-paper disabled:opacity-25">
               <ArrowUp className="size-4" />
             </button>
@@ -110,15 +155,18 @@ export function StoryboardEditor({ project }: { project: Project }) {
               </label>
             </div>
           </div>
+            </>
+          )}
         </li>
       ))}
       {script.panels.length < 6 && (
         <li>
           <button
             type="button"
-            onClick={() =>
-              setPanels((panels) => [...panels, { shot: "medium shot", description: "", dialogue: [], sfx: null, motion: "" }])
-            }
+            onClick={() => {
+              setOpen((old) => new Set(old).add(script.panels.length));
+              setPanels((panels) => [...panels, { shot: "medium shot", description: "", dialogue: [], sfx: null, motion: "" }]);
+            }}
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-ash py-3 text-sm text-fog transition hover:border-fog hover:text-paper"
           >
             <Plus className="size-4" />

@@ -149,8 +149,10 @@ async function main() {
   const { pagePrompt, editPrompt, keyframePrompt } = await import("../lib/prompts");
   const { writePlan } = await import("../lib/director");
   const { renderPlan } = await import("../lib/prompts");
+  const { fitLines } = await import("../lib/film");
+  // As the app does it: the director's plan, every line given time to be said, voices from the cast.
   const writeFilmPrompt = async (sc: import("../lib/types").Script, st: string, pageUrl: string, kf: string[], secs: number, lang: string) =>
-    renderPlan(await writePlan(sc, st, pageUrl, kf, lang), st, secs, lang);
+    renderPlan(fitLines(await writePlan(sc, st, pageUrl, kf, lang), secs), st, secs, lang, sc.characters);
   const { getStyle, LAYOUTS } = await import("../lib/styles");
   const loadScript = () => JSON.parse(fs.readFileSync(SCRIPT, "utf8")) as { style: string; script: import("../lib/types").Script };
 

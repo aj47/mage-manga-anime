@@ -19,13 +19,14 @@ export function CastEditor({ project }: { project: Project }) {
   const sheets = project.sheets ?? [];
 
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <li className="text-xs text-fog sm:col-span-2">
         Each design or upload costs {GEMS.sheet} gems. Upload only with permission. Mage and the director process your
         picture.
       </li>
       {script.characters.map((character, index) => (
-        <li key={index} className="flex gap-3 rounded-xl border border-ash bg-coal p-3">
+        <li key={index} className="rounded-xl border border-ash bg-coal p-3">
+          <div className="flex gap-3">
           <Portrait project={project} index={index} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex items-center gap-1">
@@ -74,6 +75,24 @@ export function CastEditor({ project }: { project: Project }) {
               className="w-full flex-1 resize-none bg-transparent text-sm leading-snug text-fog outline-none focus:text-paper"
             />
           </div>
+          </div>
+          <label className="mt-2.5 flex items-center gap-2 border-t border-ash pt-2 text-xs text-fog">
+            <span className="shrink-0 uppercase tracking-wider">Voice</span>
+            <input
+              value={character.voice ?? ""}
+              maxLength={160}
+              aria-label={`How ${character.name} sounds`}
+              placeholder="Age, pitch, pace"
+              title="Used when the film is voiced. Changing it does not need a redraw."
+              onChange={(event) =>
+                editScript(project.id, (s) => ({
+                  ...s,
+                  characters: s.characters.map((c, i) => (i === index ? { ...c, voice: event.target.value } : c)),
+                }))
+              }
+              className="min-w-0 flex-1 bg-transparent text-sm text-fog outline-none placeholder:text-fog/50 focus:text-paper"
+            />
+          </label>
         </li>
       ))}
       {script.characters.length < MAX_CAST && (
@@ -101,7 +120,8 @@ function Portrait({ project, index }: { project: Project; index: number }) {
   const input = useRef<HTMLInputElement>(null);
   const character = project.script!.characters[index];
   const sheet = project.sheets?.[index];
-  const busy = sheet?.status === "pending";
+  // A saved example has no design sheets to draw: its media is not on Mage.
+  const busy = sheet?.status === "pending" || !!project.example;
 
   return (
     <div className="w-28 shrink-0">

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Play } from "lucide-react";
 import type { Shared } from "@/lib/client/share";
 import { findPanels, type PanelBox } from "@/lib/client/panels";
+import { usePlayerControls, useSubtitleChoice, useSubtitles } from "@/lib/client/subtitles";
+import { SubtitleLine, SubtitleToggle } from "./Subtitles";
 
 export function usePlayback(url?: string, starts?: number[], initial = 0) {
   const video = useRef<HTMLVideoElement>(null);
@@ -40,6 +42,7 @@ export function usePlayback(url?: string, starts?: number[], initial = 0) {
     if (!el) return;
     setPosition({ url, index });
     setStarted(true);
+    el.muted = false; // Every play here starts from a tap, so the browser allows sound.
     el.currentTime = (starts?.[index] ?? 0) + 0.008;
     void el.play().catch(() => {
       /* Native controls remain available. */
@@ -49,8 +52,11 @@ export function usePlayback(url?: string, starts?: number[], initial = 0) {
 }
 
 export function Playback({ item }: { item: Shared }) {
-  const { filmUrl, pageUrl, posterUrl, starts, focus, vertical } = item;
+  const { filmUrl, pageUrl, posterUrl, starts, focus, vertical, cues } = item;
   const { video, seek, active, started, setStarted } = usePlayback(filmUrl, starts, focus);
+  const [subtitled, setSubtitled] = useSubtitleChoice();
+  const line = useSubtitles(video, cues, subtitled, filmUrl, setSubtitled);
+  const controls = usePlayerControls(video, filmUrl) && started;
   const [detected, setDetected] = useState<PanelBox[]>([]);
   const [pageError, setPageError] = useState(false);
   const [filmError, setFilmError] = useState(false);
@@ -141,7 +147,7 @@ export function Playback({ item }: { item: Shared }) {
         <div className="min-w-0">
           <div
             className={
-              "relative overflow-hidden rounded-md bg-black " +
+              "film-frame relative overflow-hidden rounded-md bg-black " +
               (vertical ? "mx-auto aspect-[9/16] max-h-[65vh]" : "aspect-video")
             }
           >
@@ -149,15 +155,15 @@ export function Playback({ item }: { item: Shared }) {
               ref={video}
               src={filmUrl}
               poster={posterUrl}
-              muted
               playsInline
               preload="metadata"
-              controls={started}
+              controls={controls}
               onError={() => setFilmError(true)}
               onPlay={() => setStarted(true)}
               className="size-full object-contain"
               aria-label={item.title + " film"}
             />
+            <SubtitleLine text={filmError ? undefined : line} raised={controls} />
             {filmError ? (
               <p className="absolute inset-0 grid place-items-center bg-coal p-4 text-sm">
                 Film unavailable. This link may have expired.
@@ -187,7 +193,7 @@ export function Playback({ item }: { item: Shared }) {
               ))}
             </div>
           )}
-          <div className="mt-1 flex items-center justify-between text-xs text-fog">
+          <div className="mt-1 flex items-center justify-between gap-3 text-xs text-fog">
             {linked && (
               <span>
                 {item.approximate
@@ -197,7 +203,10 @@ export function Playback({ item }: { item: Shared }) {
                     : "Choose a shot"}
               </span>
             )}
-            <span>{starts?.length ? active + 1 + " / " + starts.length : ""}</span>
+            <span className="ml-auto flex items-center gap-3">
+              {starts?.length ? active + 1 + " / " + starts.length : ""}
+              {!!cues?.length && !filmError && <SubtitleToggle on={subtitled} onChange={setSubtitled} />}
+            </span>
           </div>
         </div>
       )}

@@ -18,12 +18,16 @@ export const POST = handler(
       plan: PlanSchema,
       keyframes: z.array(z.string().max(600)).min(1).max(8),
       options: FilmOptionsSchema,
+      voices: z
+        .array(z.object({ name: z.string().max(40), voice: z.string().max(160) }))
+        .max(4)
+        .default([]),
     })
     .refine(({ plan, keyframes }) => plan.shots.length === keyframes.length),
-  async ({ operation, style, plan, keyframes, options }) => {
+  async ({ operation, style, plan, keyframes, options, voices }) => {
     const model = filmModel(options.model);
     const seconds = filmSeconds(plan.shots.length, options.model);
-    const prompt = renderPlan(plan, style, seconds, languageName(options.language));
+    const prompt = renderPlan(plan, style, seconds, languageName(options.language), voices);
     const body = {
       model_id: FILM_MODEL_IDS[options.model],
       aspect_ratio: options.format,

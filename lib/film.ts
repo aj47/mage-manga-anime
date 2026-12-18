@@ -92,6 +92,14 @@ export const DEFAULT_FILM_OPTIONS: FilmOptions = {
   takes: 1,
 };
 
+/**
+ * The cheap pass before the final render: Cherry 2 at 480p. It is the same model family as
+ * the default final, about an eighth of its price, and the fastest to come back.
+ */
+export const DRAFT = { model: "cherry-2", resolution: "480p" } as const;
+export const draftOptions = (options: FilmOptions): FilmOptions => ({ ...options, ...DRAFT, takes: 1 });
+export const isDraft = (options: FilmOptions) => options.model === DRAFT.model && options.resolution === DRAFT.resolution;
+
 export const languageName = (id: string) => LANGUAGES.find((l) => l.id === id)?.name ?? "English";
 
 /**
@@ -149,6 +157,56 @@ export function shotTimes(plan: Plan, seconds: number) {
     clock = index === plan.shots.length - 1 ? seconds : Math.max(from + 0.5, Math.min(latest, Math.round(exact * 2) / 2));
     return { from, to: clock };
   });
+}
+
+/**
+ * Roughly how long a line takes to say, on the half second. In the five gallery films,
+ * voiced lines ran at 2 to 2.8 words a second after a short breath, so this allows 2.5.
+ * Scripts written without spaces are counted by character, which is an estimate.
+ */
+export function lineSeconds(text: string) {
+  const line = text.trim();
+  if (!line) return 0;
+  const characters = line.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)?.length ?? 0;
+  const words = line.match(/[\p{L}\p{N}'’]+/gu)?.length ?? 0;
+  const spoken = characters > words ? characters / 5 : words / 2.5;
+  return Math.round((0.6 + spoken) * 2) / 2;
+}
+
+/** Shots whose spoken line needs more time than the shot has. Shot numbers are 1-based. */
+export function tightLines(plan: Plan, seconds: number) {
+  const times = shotTimes(plan, seconds);
+  return plan.shots.flatMap((shot, index) => {
+    const need = lineSeconds(shot.line?.text ?? "");
+    const has = times[index].to - times[index].from;
+    return need > has ? [{ shot: index + 1, need, has }] : [];
+  });
+}
+
+/**
+ * Gives every spoken line the time it needs by taking half seconds from the shots with the
+ * most to spare. A shot never drops below its own line, or below 1.5 seconds. Returns the
+ * same plan when every line already fits, and gets as close as it can when they cannot all fit.
+ */
+export function fitLines(plan: Plan, seconds: number): Plan {
+  const times = shotTimes(plan, seconds);
+  const has = times.map((time) => time.to - time.from);
+  const need = plan.shots.map((shot) => lineSeconds(shot.line?.text ?? ""));
+  const floor = need.map((n) => Math.max(n, 1.5));
+  let moved = false;
+  for (;;) {
+    const short = has.findIndex((h, i) => h < need[i]);
+    if (short < 0) break;
+    let donor = -1;
+    has.forEach((h, i) => {
+      if (i !== short && h - floor[i] >= 0.5 && (donor < 0 || h - floor[i] > has[donor] - floor[donor])) donor = i;
+    });
+    if (donor < 0) break;
+    has[donor] -= 0.5;
+    has[short] += 0.5;
+    moved = true;
+  }
+  return moved ? { ...plan, shots: plan.shots.map((shot, i) => ({ ...shot, seconds: has[i] })) } : plan;
 }
 
 /** Gem prices of the image steps, as charged by Mage on 2026-12-18. */

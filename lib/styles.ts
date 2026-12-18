@@ -1,9 +1,14 @@
-/** Art directions. `page` steers the image model, `anime` steers the video model. */
+/**
+ * Art directions. `page` steers the image model, `anime` steers the video model.
+ * `plain` says what the look is to someone who has never heard the manga term, and
+ * /public/styles/<id>.jpg shows it: the same character drawn with each `page` direction.
+ */
 export const STYLES = [
   {
     id: "shonen",
     label: "Shonen",
-    hint: "Bold ink and speed lines",
+    plain: "Bold action",
+    hint: "Bold action: thick ink, speed lines, high contrast",
     page: "black-and-white shonen manga, bold confident ink lines, dramatic speed lines, high-contrast blacks, screentone shading, dynamic foreshortening",
     anime:
       "modern shonen TV anime, crisp cel shading, vivid saturated colour, dynamic sakuga action, dramatic rim lighting",
@@ -11,7 +16,8 @@ export const STYLES = [
   {
     id: "shojo",
     label: "Shojo",
-    hint: "Fine lines and soft tones",
+    plain: "Soft and sweet",
+    hint: "Soft and sweet: fine lines, big eyes, flowers and sparkles",
     page: "black-and-white shojo manga, fine delicate linework, large expressive eyes, flower and sparkle screentones, airy open panels",
     anime:
       "soft pastel shojo anime, gentle bloom lighting, delicate line art, warm colour palette, floating petals and light particles",
@@ -19,7 +25,8 @@ export const STYLES = [
   {
     id: "seinen",
     label: "Seinen",
-    hint: "Gritty and cinematic",
+    plain: "Gritty and real",
+    hint: "Gritty and real: realistic faces, heavy shadow, rain and texture",
     page: "black-and-white seinen manga, detailed realistic draftsmanship, heavy cross-hatching, deep blacks, cinematic wide panels, gritty texture",
     anime:
       "cinematic seinen anime film, muted realistic palette, detailed painted backgrounds, moody volumetric lighting, restrained camera",
@@ -27,7 +34,8 @@ export const STYLES = [
   {
     id: "colour",
     label: "Full colour",
-    hint: "Painted, like a film still",
+    plain: "Painted colour",
+    hint: "Painted colour: the page is drawn in full colour, like a film still",
     page: "full-colour manga page, painterly cel shading, rich cinematic colour, clean ink outlines",
     anime:
       "theatrical anime film look, painterly backgrounds, luminous colour, fluid character animation",

@@ -218,13 +218,10 @@ button:disabled {
   .home-title {
     font-size: clamp(2rem, 10.6vw, 3.1rem);
   }
-  .home-grid form [role="radio"] {
-    padding-inline: 0.58rem;
-  }
   .home-grid form button[type="submit"] {
     padding-inline: 0.75rem;
   }
-  .home-grid form button {
+  .home-grid form button:not(.style-card) {
     font-size: 13px;
   }
 }
@@ -256,13 +253,13 @@ button:disabled {
     grid-column: 1/-1;
     order: 1;
   }
-  .studio-grid[data-follow="true"] .film-result > video {
+  .studio-grid[data-follow="true"] .film-result > .film-frame {
     grid-column: 2;
     grid-row: 2;
     align-self: center;
     max-width: 100%;
   }
-  .studio-grid[data-follow="true"] .film-result > :not(video),
+  .studio-grid[data-follow="true"] .film-result > :not(.film-frame),
   .studio-grid[data-follow="true"] > section > details {
     grid-column: 1/-1;
     margin-top: 0;
@@ -279,4 +276,46 @@ button:disabled {
   .studio-grid[data-follow="true"] .studio-paper button[aria-label="View the page full size"] {
     display: none;
   }
+}
+
+/*
+ * The subtitle the page draws over a film. Its size and place are fractions of the film's
+ * own box, the same ones the burned-in copy uses, so the two look alike at any size.
+ * It moves above the control bar only while the bar is on screen.
+ */
+.film-frame {
+  container-type: size;
+}
+.subtitle {
+  position: absolute;
+  inset-inline: 7%;
+  bottom: 5cqh;
+  margin: 0;
+  pointer-events: none;
+  text-align: center;
+  text-wrap: balance;
+  color: #fff;
+  font-weight: 600;
+  font-size: max(13px, 5.2cqmin);
+  line-height: 1.28;
+  -webkit-text-stroke: 0.18em rgb(0 0 0 / 0.9);
+  paint-order: stroke fill;
+  transition: bottom 0.2s;
+}
+.subtitle[data-raised="true"] {
+  bottom: max(5cqh, 4.5rem);
+}
+
+/* In fullscreen the browser draws the subtitles: white with a dark edge, like the page's. */
+video::cue {
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000,
+    0 1px 2px #000,
+    1px 1px 0 #000,
+    -1px -1px 0 #000;
 }

@@ -16,8 +16,11 @@ test("the composer renders a paired example, five choices and a style-aware remi
   assert.match(markup, /gallery\/storm\/page.jpg/);
   assert.equal(markup.match(/aria-label="Preview /g)?.length, 5);
   assert.match(markup, /example<\/textarea>/);
-  assert.match(markup, /aria-checked="true"[^>]*>Shojo/i);
+  assert.match(markup, /aria-checked="true" aria-label="Soft and sweet \(Shojo\)"/);
+  assert.equal(markup.match(/src="\/styles\/\w+\.jpg"/g)?.length, 4);
   assert.doesNotMatch(markup, /autoPlay/i);
+  // Films play with their sound: a muted player hides the voices the film was made for.
+  assert.doesNotMatch(markup, /<video[^>]*\smuted/);
 });
 
 test("review, failure and partial success expose the available actions", () => {
@@ -66,6 +69,9 @@ test("review, failure and partial success expose the available actions", () => {
   ];
   const html = markup();
   assert.match(html, /Download film/);
+  assert.match(html, /Download with subtitles/);
+  assert.match(html, /aria-pressed="false"[^>]*>.*?Subtitles/);
+  assert.doesNotMatch(html, /<video[^>]*\smuted/);
   assert.match(html, /Download page/);
   assert.match(html, /Rendering…/);
   assert.doesNotMatch(html, /Retake ·/);

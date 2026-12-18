@@ -2,9 +2,13 @@
 
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { openExample } from "@/lib/client/actions";
 import { readShare, type Shared } from "@/lib/client/share";
+import { hasExample } from "@/lib/examples";
 import { Playback } from "./Playback";
+import { BurnButton } from "./Subtitles";
 import { downloadUrl } from "@/lib/client/api";
 import { getStyle } from "@/lib/styles";
 
@@ -20,6 +24,7 @@ export function Showcase() {
     () => location.hash,
     () => "",
   );
+  const router = useRouter();
   const [state, setState] = useState<{ hash: string; shared: Shared | null }>();
   useEffect(() => {
     let current = true;
@@ -61,12 +66,23 @@ export function Showcase() {
       {shared && (
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-8">
           <p className="eyebrow">
-            {getStyle(shared.style).label} · {shared.expires ? "Shared scene" : "Made with Koma"}
+            {getStyle(shared.style).plain} · {shared.expires ? "Shared scene" : "Made with Koma"}
           </p>
           <h1 className="mt-2 font-display text-4xl uppercase sm:text-6xl">{shared.title}</h1>
           <p className="my-4 max-w-3xl text-fog">{shared.logline}</p>
           <Playback key={hash} item={shared} />
-          <div className="mt-6 flex flex-wrap gap-4 text-sm">
+          <div className="mt-6 flex flex-wrap items-center gap-4 text-sm">
+            {shared.slug && hasExample(shared.slug) && (
+              <button
+                title="Opens the storyboard, keyframes, shot plan and check behind this film. Costs nothing."
+                className="rounded-full bg-paper px-4 py-2 font-medium text-ink transition hover:brightness-110"
+                onClick={() => {
+                  if (openExample(shared.slug!)) router.push("/");
+                }}
+              >
+                See how it was made
+              </button>
+            )}
             <a className="underline" href={downloadUrl(shared.pageUrl, "koma-page.jpg")} download="koma-page.jpg">
               Download page
             </a>
@@ -74,6 +90,15 @@ export function Showcase() {
               <a className="underline" href={downloadUrl(shared.filmUrl, "koma-film.mp4")} download="koma-film.mp4">
                 Download film
               </a>
+            )}
+            {shared.filmUrl && !!shared.cues?.length && (
+              <BurnButton
+                key={shared.filmUrl}
+                url={downloadUrl(shared.filmUrl, "koma-film.mp4")}
+                cues={shared.cues}
+                name="koma-film-subtitled.mp4"
+                className="flex items-center gap-1.5 underline disabled:text-fog disabled:no-underline"
+              />
             )}
             {shared.expires && <span className="text-fog">Save by {new Date(shared.expires).toLocaleDateString()}</span>}
           </div>

@@ -3,7 +3,8 @@
 import { ArrowRight, ImageUp, X, Shuffle, ArrowUpRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { Playback } from "./Playback";
-import { startProject, type CastSeed } from "@/lib/client/actions";
+import { openExample, startProject, type CastSeed } from "@/lib/client/actions";
+import { hasExample } from "@/lib/examples";
 import { fileToDataUrl } from "@/lib/client/image";
 import { outcomes } from "@/lib/outcomes";
 import { GEMS } from "@/lib/film";
@@ -140,25 +141,33 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
             <p className="mt-1 px-2 text-[11px] text-fog">
               Only add images you have permission to use. Mage and the AI director process them when you start.
             </p>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-              <div role="radiogroup" aria-label="Art style" className="flex flex-wrap gap-1.5">
+            <div className="mt-3 border-t border-white/10 pt-3">
+              <div role="radiogroup" aria-label="Art style" className="grid grid-cols-4 gap-2">
                 {STYLES.map((option) => (
                   <button
                     key={option.id}
                     type="button"
                     role="radio"
                     aria-checked={style === option.id}
+                    aria-label={`${option.plain} (${option.label})`}
                     title={option.hint}
                     onClick={() => setStyle(option.id)}
-                    className={`rounded-full px-3 py-1.5 text-sm transition ${
-                      style === option.id ? "bg-paper text-ink" : "text-fog hover:text-paper"
+                    className={`style-card overflow-hidden rounded-lg text-left outline-2 outline-offset-2 transition ${
+                      style === option.id ? "outline-seal" : "opacity-80 outline-transparent hover:opacity-100"
                     }`}
                   >
-                    {option.label}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/styles/${option.id}.jpg`}
+                      alt=""
+                      className="aspect-[4/3] w-full rounded-lg object-cover object-[50%_30%]"
+                    />
+                    <span className="mt-1.5 block text-[13px] font-medium leading-tight text-paper">{option.plain}</span>
+                    <span className="block text-[11px] leading-tight text-fog">{option.label}</span>
                   </button>
                 ))}
               </div>
-              <div className="flex w-full items-center justify-between gap-1">
+              <div className="mt-3 flex w-full items-center justify-between gap-1">
                 <button
                   type="button"
                   disabled={!ready}
@@ -204,13 +213,24 @@ export function Composer({ recents, preview }: { recents: Project[]; preview?: b
           </div>
           <Playback key={example.slug} item={{ ...example, ...galleryMedia(example.slug) }} />
           <div className="mt-3 flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold leading-tight tracking-tight">{example.title}</h2>
-            <button
-              className="shrink-0 rounded-full border border-white/20 px-3 py-2 text-xs transition hover:border-paper"
-              onClick={remix}
-            >
-              Remix this scene
-            </button>
+            <h2 className="min-w-0 text-lg font-semibold leading-tight tracking-tight">{example.title}</h2>
+            <div className="flex shrink-0 flex-wrap justify-end gap-2">
+              {hasExample(example.slug) && (
+                <button
+                  title="Opens the storyboard, keyframes, shot plan and check behind this film. Costs nothing."
+                  className="rounded-full bg-paper px-3 py-2 text-xs font-medium text-ink transition hover:brightness-110"
+                  onClick={() => openExample(example.slug)}
+                >
+                  See how it was made
+                </button>
+              )}
+              <button
+                className="rounded-full border border-white/20 px-3 py-2 text-xs transition hover:border-paper"
+                onClick={remix}
+              >
+                Remix this scene
+              </button>
+            </div>
           </div>
           <div className="mt-4 grid grid-cols-5 gap-2">
             {GALLERY.map((item, i) => (

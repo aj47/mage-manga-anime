@@ -1,16 +1,48 @@
 "use client";
 
-import { filmSeconds, panelStarts, type FilmOptions, type Plan } from "../film";
+import { draftOptions, filmSeconds, panelStarts, type FilmOptions, type Plan } from "../film";
+import { exampleProject } from "../examples";
 import type { Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
 import { analyzeFilm } from "./frames";
-import { addProject, currentVersion, getProject, patchProject, patchVersion } from "./store";
+import { addProject, currentVersion, getProject, openProject, patchProject, patchVersion } from "./store";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const message = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Try again.");
 
 /** Request ids already being polled, so a reload or re-render never polls one twice. */
 const tracking = new Set<string>();
+
+/** A saved example can be explored but never sends a paid job: its media is not on Mage. */
+const locked = (id: string) => !!getProject(id)?.example;
+
+/** Opens a gallery example as a project, with its storyboard, keyframes, shot plan, film and check. */
+export function openExample(slug: string) {
+  const project = exampleProject(slug);
+  if (!project) return false;
+  if (getProject(project.id)) openProject(project.id);
+  else addProject(project);
+  return true;
+}
+
+/** Starts a scene of the user's own from an example's storyboard. Nothing is drawn until they ask. */
+export function remixExample(id: string) {
+  const example = getProject(id);
+  if (!example?.script) return;
+  const mine = uid();
+  addProject({
+    id: mine,
+    idea: example.idea,
+    style: example.style,
+    script: example.script,
+    sheets: example.script.characters.map(() => null),
+    review: true,
+    versions: [],
+    films: {},
+    createdAt: Date.now(),
+  });
+  return mine;
+}
 
 /** A character added on the first screen: a name and a picture, already shrunk to a data URL. */
 export interface CastSeed {
@@ -83,7 +115,12 @@ function designed(project: Project) {
 
 /** Fingerprint of what a page is drawn from, to tell when the storyboard has moved on. */
 export function drawKey(project: Project) {
-  const text = JSON.stringify([project.script, designed(project)]);
+  // A voice is heard, not drawn, so changing one never makes the page out of date.
+  const drawn = project.script && {
+    ...project.script,
+    characters: project.script.characters.map((character) => ({ name: character.name, look: character.look })),
+  };
+  const text = JSON.stringify([drawn, designed(project)]);
   let hash = 5381;
   for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
   return String(hash);
@@ -112,7 +149,7 @@ function setSheet(projectId: string, index: number, sheet: Sheet | null) {
  */
 export async function designCharacter(projectId: string, index: number, image?: string) {
   const character = getProject(projectId)?.script?.characters[index];
-  if (!character) return;
+  if (!character || locked(projectId)) return;
   const guard = "design:" + projectId + ":" + index;
   if (tracking.has(guard)) return;
   tracking.add(guard);
@@ -218,7 +255,7 @@ const uncertain = (e: unknown) =>
 
 export async function drawPage(projectId: string, note: string, instruction?: string) {
   const project = getProject(projectId);
-  if (!project?.script) return;
+  if (!project?.script || project.example) return;
   const base = currentVersion(project);
   if (base?.status === "pending") return;
   const edit = instruction && base?.url ? base : undefined;
@@ -346,12 +383,29 @@ export function reusableFrames(project: Project, version: PageVersion, options: 
   });
 }
 
-export async function animate(id: string, options: FilmOptions, review = false) {
+/**
+ * Starts a film. `draft` renders it on the cheap tier and leaves the chosen options alone,
+ * so the final render that follows uses them. `flags` are the problems the check found in
+ * the take being fixed; they open the shot review on `focus`.
+ */
+export async function animate(
+  id: string,
+  options: FilmOptions,
+  review = false,
+  extra: { draft?: boolean; flags?: Film["flags"]; focus?: number } = {},
+) {
   const p = getProject(id);
   const v = p && currentVersion(p);
   if (!p?.script || !v?.url) return;
   const prev = p.films[v.id];
   if (prev?.status === "pending" || prev?.repaint) return;
+  const chosen = options;
+  if (p.example) {
+    // The saved shots can be reviewed and edited freely; nothing new is painted or rendered.
+    if (!prev) return;
+    options = prev.options;
+    review = true;
+  } else if (extra.draft) options = draftOptions(options);
   const frames = reusableFrames(p, v, options);
   const same =
     prev &&
@@ -366,13 +420,19 @@ export async function animate(id: string, options: FilmOptions, review = false) 
     keyframes: frames.map((k) => k ?? { requestId: "", operation: operation() }),
     plan: same ? prev.plan : undefined,
     touched: same ? prev.touched : undefined,
+    flags: extra.flags?.length ? extra.flags : undefined,
+    focus: extra.focus,
     seconds: filmSeconds(frames.length, options.model),
     takes: [],
     chosen: 0,
     status: "pending",
     createdAt: Date.now(),
   };
-  patchProject(id, (project) => ({ ...project, filmOptions: options, films: { ...project.films, [v.id]: film } }));
+  patchProject(id, (project) => ({
+    ...project,
+    filmOptions: p.example ? project.filmOptions : chosen,
+    films: { ...project.films, [v.id]: film },
+  }));
   await produceFilm(id, v.id);
 }
 
@@ -380,6 +440,15 @@ function inputs(id: string, vid: string) {
   const p = getProject(id)!;
   const v = p.versions.find((v) => v.id === vid)!;
   return { script: v.snapshot ?? p.script!, style: p.style, pageUrl: v.url!, sheets: v.references ?? designed(p) };
+}
+
+/** Voices for the film. The cast editor's latest wording wins, since a voice needs no redraw. */
+function voices(id: string, vid: string) {
+  const p = getProject(id)!;
+  return inputs(id, vid).script.characters.flatMap((character) => {
+    const voice = (p.script?.characters.find((c) => c.name === character.name)?.voice ?? character.voice)?.trim();
+    return voice ? [{ name: character.name, voice }] : [];
+  });
 }
 
 function setFrame(id: string, vid: string, index: number, patch: Partial<Keyframe>) {
@@ -460,6 +529,7 @@ async function produceFilm(id: string, vid: string) {
 }
 
 async function beginTakes(id: string, vid: string) {
+  if (locked(id)) return;
   const f = filmOf(id, vid)!;
   const takes: Take[] = Array.from({ length: f.options.takes }, () => ({
     operation: operation(),
@@ -470,11 +540,18 @@ async function beginTakes(id: string, vid: string) {
   await Promise.all(takes.map((_, index) => runTake(id, vid, index)));
 }
 
-export async function approveShots(id: string) {
+/** Renders the reviewed shots. With `draft`, on the cheap tier; the chosen options stay for the final. */
+export async function approveShots(id: string, draft = false) {
   const p = getProject(id);
   const v = p && currentVersion(p);
   const film = v && p?.films[v.id];
   if (!v || !film?.plan || film.status !== "review" || film.repaint || film.keyframes.some((k) => !k.url)) return;
+  if (p.example) return;
+  if (draft)
+    setFilm(id, v.id, (f) => {
+      const options = draftOptions(f.options);
+      return { ...f, options, seconds: filmSeconds(f.keyframes.length, options.model) };
+    });
   await beginTakes(id, v.id);
 }
 
@@ -495,7 +572,7 @@ export function editPlan(id: string, vid: string, change: (plan: Plan) => Plan) 
 export async function redoKeyframe(id: string, vid: string, index: number, correction = "") {
   const f = filmOf(id, vid);
   const old = f?.keyframes[index];
-  if (!f?.plan || f.status !== "review" || f.repaint || !old?.url) return;
+  if (!f?.plan || f.status !== "review" || f.repaint || !old?.url || locked(id)) return;
   const op = operation();
   setFilm(id, vid, (g) => ({
     ...g,
@@ -593,6 +670,7 @@ async function runTake(id: string, vid: string, index: number) {
         plan: film.plan,
         keyframes: film.keyframes.map((k) => k.url),
         options: film.options,
+        voices: voices(id, vid),
         operation: take.operation,
       });
       requestId = result.requestId;
@@ -613,6 +691,7 @@ async function runTake(id: string, vid: string, index: number) {
 export function retryFilm(id: string, vid: string, index?: number) {
   const f = filmOf(id, vid);
   if (!f || f.status === "pending" || f.status === "review" || tracking.has("film:" + id + ":" + vid)) return;
+  if (locked(id)) return;
   if (!f.keyframes.length) return;
   const retry = (t: Take, i: number) =>
     (index === undefined || i === index) && (t.status === "paused" || t.status === "failed");
