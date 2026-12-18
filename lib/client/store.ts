@@ -41,6 +41,16 @@ function write(next: State) {
   listeners.forEach((listener) => listener());
 }
 
+// Another tab of the app writes to the same storage. Without this, a tab left open would
+// keep its older copy and overwrite the other tab's scenes with its next change.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== KEY) return;
+    state = undefined;
+    listeners.forEach((listener) => listener());
+  });
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
