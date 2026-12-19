@@ -672,8 +672,11 @@ export const chapters: Chapter[] = [
         title: "The public deployment is bring-your-own-key",
         date: "19 Dec",
         why: "Production said \"View only\" and offered no way out: lending the deployment's gems needs a shared allowance in a store it never had, and the Connect Mage button was hidden with it. A deployment without that allowance now asks for the visitor's Mage API key in the header, on the main button and from any generate request, and every generation is paid from their gems. No store, gem cap or access code is needed. The access-code demo still works where a store is configured.",
-        facts: ["Checked on production: connect, script and a page for 161 gems"],
-        open: "A film has not been rendered on production with a connected key; the same build rendered films locally.",
+        facts: [
+          "Checked on production with a connected key, 19 Dec",
+          "Page 161 gems, five keyframes 380, 15 s film 1,800",
+          "Keyframes 78 s, shot plan 30 s, film 115 s",
+        ],
         media: [
           { src: ui("guest-home.jpg"), caption: "What a guest sees first" },
           { src: ui("guest-connect.jpg"), caption: "The connect dialog without a store" },

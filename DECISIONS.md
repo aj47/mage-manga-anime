@@ -421,7 +421,7 @@ Motion is the median change between frames, eight a second; it cannot tell anima
 
 **Checked** on a local production build with Vercel's settings and no store: a guest sees "Connect Mage to create" and the dialog; after connecting with a real key, generate requests pass the gate and the character list loads.
 
-**Checked on production, 19 December.** With a connected key: the key was accepted and the balance shown, the director wrote a five-panel script in 14 seconds, and GPT Image 2.6 drew the page at 1664x2432 for 161 gems. A film has not been rendered on production with a connected key.
+**Checked on production, 19 December.** With a connected key: the key was accepted and the balance shown, the director wrote a five-panel script in 14 seconds, and GPT Image 2.6 drew the page at 1664x2432 for 161 gems. Five keyframes followed for 76 gems each in 78 seconds, the shot plan in 30 seconds, and Muse Video 2 rendered a 15-second 1280x720 film with sound for 1,800 gems in 115 seconds: five shots in page order, 2,341 gems in all, matching the estimate above. The lines were not transcribed on this run.
 
 ## 2026-12-19, open source
 
