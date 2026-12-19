@@ -4,7 +4,9 @@ import fixture from "../bakeoff/script.json";
 import { appearance, drawn, fill, tidy } from "../lib/cast";
 import { animateStory, pagesToAnimate, pagesWaiting, renderWaiting, storyFilmCost, waitingFilmCost } from "../lib/client/actions";
 import { DEFAULT_FILM_OPTIONS, draftOptions, estimateFilm } from "../lib/film";
-import { planFromScript } from "../lib/prompts";
+import { planFromScript, renderPlan, voicePrompt } from "../lib/prompts";
+import { getVoice } from "../lib/client/store";
+import { sampleLine, sampleVoice } from "../lib/client/actions";
 import { drawKey, keepsFace, removePage, reviseStoryboard, revisePage, startProject, suggestNext, undoRewrite, wantsSheet } from "../lib/client/actions";
 import { addProject, getProject, getProjects, patchProject } from "../lib/client/store";
 import { keyframePrompt, pagePrompt, sheetPrompt } from "../lib/prompts";
@@ -455,4 +457,50 @@ test("a whole story is animated in one go: every drawn page without a film, each
   assert.equal(videos.length, 2);
   for (const id of ["a6", "a7"]) assert.equal(getProject(id)!.films.v.takes[0]?.status, "ready");
   assert.equal(getProject("a8")!.films.v, undefined);
+});
+
+test("a voice is sampled from its description, saved for films and mentioned in the film prompt", async (t) => {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem: () => {} } });
+  Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+  t.mock.method(globalThis, "setTimeout", (fn: () => void) => queueMicrotask(fn));
+  assert.equal(
+    voicePrompt("Kaede", "teenage girl, bright and quick.", 'Not "this" letter.', "stubborn"),
+    `A quiet room, no music and no background sound. Kaede (teenage girl, bright and quick; stubborn) says: "Not 'this' letter."`,
+  );
+  // The sample speaks the character's own first line, or a greeting when they have none.
+  const spoken = script.panels.flatMap((p) => p.dialogue).find((d) => d.speaker === kaede.name)!;
+  assert.equal(sampleLine(script, kaede.name), spoken.line);
+  assert.equal(sampleLine(script, "Nobody"), "Hi, I'm Nobody. This is how I sound.");
+
+  const sent: Record<string, string>[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.startsWith("/api/jobs/")) return Response.json({ status: "completed", gems: 19, url: "https://cdn3.mage.space/audio/" + url.split("/").at(-1) + ".mp3" });
+    assert.equal(url, "/api/voice");
+    const body = JSON.parse(String(init.body));
+    sent.push(body);
+    return Response.json(body.keep ? { id: "ref-" + sent.length, handle: "kvabc" + sent.length } : { requestId: "take-" + sent.length });
+  });
+  const voiced = { ...script, characters: script.characters.map((c, i) => (i ? c : { ...c, voice: "teenage girl, bright and quick", personality: "stubborn" })) };
+  addProject({ id: "voiced", idea: "x", style: "shonen", script: voiced, versions: [], films: {}, createdAt: 1 });
+  await sampleVoice("voiced", 0);
+  assert.deepEqual(sent[0], { operation: sent[0].operation, name: kaede.name, voice: "teenage girl, bright and quick", personality: "stubborn", line: spoken.line });
+  assert.deepEqual(sent[1], { name: kaede.name, keep: "https://cdn3.mage.space/audio/take-1.mp3" });
+  const first = getVoice(kaede.name, "Teenage girl, bright and quick ")!;
+  assert.deepEqual([first.status, first.url, first.handle, first.reference], ["ready", "https://cdn3.mage.space/audio/take-1.mp3", "kvabc2", "ref-2"]);
+  // Another take replaces the saved clip. A different description is a different voice, with no sample yet.
+  await sampleVoice("voiced", 0);
+  assert.equal(sent[3].replace, "ref-2");
+  assert.equal(getVoice(kaede.name, "teenage girl, bright and quick")!.handle, "kvabc4");
+  assert.equal(getVoice(kaede.name, "old and slow"), undefined);
+  // A character with no voice written has nothing to sample.
+  await sampleVoice("voiced", 1);
+  assert.equal(sent.length, 4);
+
+  // In the film prompt a saved voice is mentioned by its handle; a described one is only described.
+  const plan = planFromScript(script, "English");
+  const speakers = [...new Set(plan.shots.flatMap((s) => (s.line?.text ? [s.line.speaker] : [])))];
+  const prompt = renderPlan(plan, "shonen", 15, "English", speakers.map((name, i) => ({ name, voice: "a voice", handle: i === 0 ? "kvabc4" : undefined })));
+  assert.ok(prompt.includes(`${speakers[0]} speaks in the voice of @kvabc4: a voice.`));
+  if (speakers[1]) assert.ok(prompt.includes(`${speakers[1]}: a voice.`));
+  assert.equal(prompt.match(/@/g)?.length, 1);
 });

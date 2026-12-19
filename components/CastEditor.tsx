@@ -1,8 +1,9 @@
 "use client";
 
-import { ImageUp, Plus, Sparkles, X } from "lucide-react";
-import { useRef } from "react";
-import { designCharacter, editScript, keepsFace, trackSheet } from "@/lib/client/actions";
+import { ImageUp, Play, Plus, RefreshCw, Sparkles, Square, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { designCharacter, editScript, keepsFace, sampleLine, sampleVoice, trackSheet } from "@/lib/client/actions";
+import { useStore, voiceKey } from "@/lib/client/store";
 import { appearance } from "@/lib/cast";
 import { fileToDataUrl } from "@/lib/client/image";
 import { GEMS } from "@/lib/film";
@@ -105,15 +106,19 @@ export function CastEditor({ project }: { project: Project }) {
               className={line}
             />
             <label htmlFor={`voice-${index}`} className="uppercase tracking-wider">Voice</label>
-            <input
-              id={`voice-${index}`}
-              value={character.voice ?? ""}
-              maxLength={160}
-              placeholder={HINTS.voice}
-              title="Used when the film is voiced."
-              onChange={(event) => change(index, { voice: event.target.value })}
-              className={line}
-            />
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <input
+                id={`voice-${index}`}
+                value={character.voice ?? ""}
+                maxLength={160}
+                placeholder={HINTS.voice}
+                title="Used when the film is voiced. Change it and make a new sample to hear the difference."
+                onChange={(event) => change(index, { voice: event.target.value })}
+                // Wide enough to read; on a narrow card the sample buttons drop to the next line.
+                className={`${line} basis-44`}
+              />
+              <VoiceSampler project={project} index={index} />
+            </span>
             <span className="uppercase tracking-wider">Height</span>
             <HeightPicker value={character.height} name={character.name} onChange={(height) => change(index, { height })} />
           </div>
@@ -206,5 +211,80 @@ function Portrait({ project, index }: { project: Project; index: number }) {
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * Hears a character before a film is made: a five-second sample of them saying one of their
+ * lines, from the description beside it. The sample belongs to that wording, so editing the
+ * voice asks for a new one. Films are given the same clip, so the character sounds like it.
+ */
+function VoiceSampler({ project, index }: { project: Project; index: number }) {
+  const { voices } = useStore();
+  const character = project.script!.characters[index];
+  const voice = character.voice?.trim() ?? "";
+  const sample = voice ? voices?.[voiceKey(character.name, voice)] : undefined;
+  const player = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  // A sample left playing stops when the card goes away or the voice it belongs to changes.
+  useEffect(
+    () => () => {
+      player.current?.pause();
+      player.current = null;
+      setPlaying(false);
+    },
+    [sample?.url],
+  );
+  const toggle = () => {
+    if (playing) {
+      player.current?.pause();
+      return setPlaying(false);
+    }
+    if (!sample?.url) return;
+    const audio = new Audio(sample.url);
+    player.current = audio;
+    audio.onended = audio.onerror = () => setPlaying(false);
+    setPlaying(true);
+    void audio.play().catch(() => setPlaying(false));
+  };
+  const button = "flex shrink-0 items-center gap-1 rounded-full border border-ash px-2 py-0.5 text-[11px] normal-case tracking-normal text-paper/90 transition enabled:hover:border-fog disabled:opacity-40";
+  const busy = sample?.status === "pending";
+  const cannot = !!project.example || voice.length < 2 || !character.name.trim();
+  if (busy)
+    return (
+      <span className={`${button} border-transparent text-fog`}>
+        <span className="size-1.5 animate-pulse rounded-full bg-seal" /> Making a sample
+      </span>
+    );
+  return (
+    <>
+      {sample?.url && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={`${playing ? "Stop" : "Play"} ${character.name}'s voice sample`}
+          title={`“${sample.line}”${sample.handle ? " · Films voice this character from this clip." : " · A guide only: this clip could not be saved for films."}`}
+          className={`${button} ${playing ? "border-paper" : ""}`}
+        >
+          {playing ? <Square className="size-2.5" fill="currentColor" /> : <Play className="size-2.5" fill="currentColor" />}
+          {playing ? "Stop" : "Play"}
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={cannot}
+        onClick={() => void sampleVoice(project.id, index)}
+        aria-label={`${sample?.url ? "Make another" : "Make a"} voice sample for ${character.name}`}
+        title={
+          sample?.status === "failed"
+            ? sample.error
+            : `Five seconds of ${character.name || "this character"} saying “${sampleLine(project.script!, character.name)}”, from this description. About ${GEMS.voice} gems. Films then use the same voice.`
+        }
+        className={`${button} ${sample?.status === "failed" ? "border-seal/60" : ""}`}
+      >
+        {sample?.url ? <RefreshCw className="size-2.5" /> : <Play className="size-2.5" />}
+        {sample?.url ? "Another" : sample?.status === "failed" ? "Try again" : `Sample · ${GEMS.voice}`}
+      </button>
+    </>
   );
 }

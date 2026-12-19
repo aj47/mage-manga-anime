@@ -74,7 +74,7 @@ export function explain(error: { code: string; message?: string; reason?: string
  * instead of charging twice.
  */
 export async function submit(
-  kind: "image" | "video",
+  kind: "image" | "video" | "audio",
   architecture: string,
   body: Record<string, unknown>,
   operation: string,
@@ -102,7 +102,7 @@ function mockJob(id: string): Job {
   const elapsed = Date.now() - Number(startedAt);
   const takes = kind === "video" ? 12_000 : 4_000;
   if (elapsed < takes) return { id, status: elapsed < 1500 ? "queued" : "in_progress" };
-  return kind === "video"
+  return kind === "video" || kind === "audio"
     ? { id, status: "completed", url: "/gallery/storm/film.mp4", width: 1280, height: 720, gems: 0 }
     : {
         id,
@@ -112,4 +112,21 @@ function mockJob(id: string): Job {
         height: 1536,
         gems: 0,
       };
+}
+
+/**
+ * Saves a voice clip on the Mage account as an audio reference, which a video prompt can
+ * then mention by `@handle` so a character is voiced from the clip. Handles are shared
+ * across Mage, so this one is random. `replace` is an earlier clip to remove.
+ */
+export async function saveVoice(name: string, audio: string, replace?: string) {
+  if (isMock) return { id: "mock", handle: "kv-mock" };
+  const handle = "kv" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const saved = await call<{ id: string; handle: string }>("/references", {
+    method: "POST",
+    body: JSON.stringify({ name: `Koma voice: ${name}`.slice(0, 50), kind: "audio", handle, audio, description: "A character voice sample made in Koma." }),
+  });
+  // The old clip is only in the way; failing to remove it changes nothing for the user.
+  if (replace) await call(`/references/${encodeURIComponent(replace)}`, { method: "DELETE" }).catch(() => undefined);
+  return { id: saved.id, handle: saved.handle };
 }

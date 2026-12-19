@@ -57,6 +57,10 @@ Every Mage generation is asynchronous. The server submits and returns a request 
 | --- | --- |
 | `app/api/script` | Idea → script, through the director |
 | `app/api/outline` | Plans a story as pages: what happens on each |
+| `app/api/revise` | Reads a note on a page: repaint it, or rewrite the storyboard |
+| `app/api/next` | Suggests three ways the next page could go |
+| `app/api/cover` | Names the manga and draws its cover |
+| `app/api/voice` | Makes a five-second voice sample, and saves it for films |
 | `app/api/cast` | Starts a character design sheet, from a description or an uploaded picture |
 | `app/api/page` | Starts a page, or an edit of the current page |
 | `app/api/reconcile` | Reads back the edited page and identifies affected panels |

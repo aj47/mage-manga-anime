@@ -14,6 +14,11 @@ interface State {
   activeId: string | null;
   /** Saved characters the user removed from the first screen, by `characterKey`. Their scenes are kept. */
   forgotten?: string[];
+  /**
+   * Voice samples, by `voiceKey`: a character's name and how they are said to sound. Kept
+   * apart from any one scene, so the same character has the same voice on every page.
+   */
+  voices?: Record<string, VoiceSample>;
   unsaved?: boolean;
 }
 
@@ -82,6 +87,29 @@ export function openProject(id: string | null) {
 export function removeProject(id: string) {
   const s = read();
   write({ ...s, projects: s.projects.filter((p) => p.id !== id), activeId: s.activeId === id ? null : s.activeId });
+}
+
+/** A few seconds of a character speaking, and the clip saved on Mage that films voice them from. */
+export interface VoiceSample {
+  status: "pending" | "ready" | "failed";
+  requestId: string;
+  /** The line the sample speaks. */
+  line: string;
+  url?: string;
+  /** The saved clip on Mage: what a film prompt mentions, and what to remove when it is replaced. */
+  handle?: string;
+  reference?: string;
+  error?: string;
+}
+
+/** What a voice sample belongs to: this character sounding this way. Change either and it is another voice. */
+export const voiceKey = (name: string, voice: string) => name.trim().toLowerCase() + "|" + voice.trim().toLowerCase();
+
+export const getVoice = (name: string, voice?: string) => (voice?.trim() ? read().voices?.[voiceKey(name, voice)] : undefined);
+
+export function setVoice(key: string, sample: VoiceSample) {
+  const s = read();
+  write({ ...s, voices: { ...s.voices, [key]: sample } });
 }
 
 /** Stops offering a saved character on the first screen. The scenes they are in are untouched. */

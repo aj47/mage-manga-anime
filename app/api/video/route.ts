@@ -20,7 +20,17 @@ export const POST = handler(
       keyframes: z.array(z.string().max(600)).min(1).max(8),
       options: FilmOptionsSchema,
       voices: z
-        .array(z.object({ name: z.string().max(40), voice: z.string().max(160) }))
+        .array(
+          z.object({
+            name: z.string().max(40),
+            voice: z.string().max(160),
+            /** A saved voice clip on Mage, mentioned in the prompt so the character is voiced from it. */
+            handle: z
+              .string()
+              .regex(/^[a-z][a-z0-9_-]{0,14}$/)
+              .optional(),
+          }),
+        )
         .max(4)
         .default([]),
     })

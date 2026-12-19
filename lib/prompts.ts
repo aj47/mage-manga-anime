@@ -38,6 +38,15 @@ Three views side by side on a plain white background, left to right: full-body f
 No text, no labels, no background scenery.`;
 }
 
+/**
+ * A few seconds of one character speaking, for a voice sample. Seed Audio reads the voice
+ * from the description in brackets and speaks the quoted line.
+ */
+export function voicePrompt(name: string, voice: string, line: string, personality?: string) {
+  const manner = personality?.trim() ? `; ${personality.trim().replace(/[.!?]*$/, "")}` : "";
+  return `A quiet room, no music and no background sound. ${name} (${voice.trim().replace(/[.!?]*$/, "")}${manner}) says: "${line.trim().replace(/"/g, "'")}"`;
+}
+
 /** Tells an image model that the last attached image is there for its style and nothing else. */
 const STYLE_NOTE = `\n\nThe last reference image shows the art style to draw this page in. Match how it is drawn: its line work, shading, texture and colour. Take nothing else from it: not its characters, its setting, its layout or any text in it.`;
 
@@ -150,7 +159,7 @@ export function renderPlan(
   styleId: StyleInput,
   seconds: number,
   language: string,
-  voices: { name: string; voice?: string }[] = [],
+  voices: { name: string; voice?: string; handle?: string }[] = [],
 ) {
   const times = shotTimes(plan, seconds);
   const lines = plan.shots.map((shot, index) => {
@@ -163,8 +172,13 @@ export function renderPlan(
   // Only the characters who speak get a voice note, so the prompt never describes a voice nobody uses.
   const speakers = new Set(plan.shots.flatMap((s) => (s.line?.text.trim() ? [s.line.speaker.trim().toLowerCase()] : [])));
   const cast = voices.filter((v) => v.voice?.trim() && speakers.has(v.name.trim().toLowerCase()));
+  // A character with a saved voice clip is voiced from it: Mage attaches the clip where the
+  // prompt mentions its handle. A film takes three clips at most.
+  let clips = 0;
   const voiced = cast.length
-    ? `\n\nVoices, the same in every shot: ${cast.map((v) => `${v.name}: ${stop(v.voice!)}`).join(" ")}`
+    ? `\n\nVoices, the same in every shot: ${cast
+        .map((v) => (v.handle && clips++ < 3 ? `${v.name} speaks in the voice of @${v.handle}: ${stop(v.voice!)}` : `${v.name}: ${stop(v.voice!)}`))
+        .join(" ")}`
     : "";
   return `${filmOpening(styleId, seconds, plan.shots.length, language)}\n\n${lines.join("\n\n")}${voiced}\n\nSound: ${stop(sound)} No other spoken lines.`;
 }

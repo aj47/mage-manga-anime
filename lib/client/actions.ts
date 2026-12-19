@@ -8,7 +8,19 @@ import type { StyleInput } from "../styles";
 import type { Character, Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
 import { analyzeFilm } from "./frames";
-import { addProject, currentVersion, getProject, getProjects, openProject, patchProject, patchVersion, removeProject } from "./store";
+import {
+  addProject,
+  currentVersion,
+  getProject,
+  getProjects,
+  getVoice,
+  openProject,
+  patchProject,
+  patchVersion,
+  removeProject,
+  setVoice,
+  voiceKey,
+} from "./store";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const message = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -921,8 +933,57 @@ function voices(id: string, vid: string) {
   const p = getProject(id)!;
   return inputs(id, vid).script.characters.flatMap((character) => {
     const voice = (p.script?.characters.find((c) => c.name === character.name)?.voice ?? character.voice)?.trim();
-    return voice ? [{ name: character.name, voice }] : [];
+    // A voice the user has sampled is sent as its saved clip, so the film sounds like the sample.
+    const handle = getVoice(character.name, voice)?.handle;
+    return voice ? [{ name: character.name, voice, ...(handle ? { handle } : {}) }] : [];
   });
+}
+
+/** The line a voice sample speaks: the character's first line on the page, or a greeting. */
+export function sampleLine(script: Script, name: string) {
+  const spoken = script.panels.flatMap((panel) => panel.dialogue).find((d) => d.speaker.trim().toLowerCase() === name.trim().toLowerCase());
+  return spoken?.line.trim() || `Hi, I'm ${name.trim()}. This is how I sound.`;
+}
+
+/**
+ * Makes a five-second sample of a character's voice from the description of how they
+ * sound, speaking a line of theirs. When it is ready it is saved on Mage, and from then on
+ * films voice the character from that clip. Asking again replaces it with another take.
+ */
+export async function sampleVoice(projectId: string, index: number) {
+  const project = getProject(projectId);
+  const character = project?.script?.characters[index];
+  const voice = character?.voice?.trim();
+  if (!project?.script || !character?.name.trim() || !voice || locked(projectId)) return;
+  const key = voiceKey(character.name, voice);
+  if (tracking.has("voice:" + key)) return;
+  tracking.add("voice:" + key);
+  const before = getVoice(character.name, voice);
+  const line = sampleLine(project.script, character.name);
+  setVoice(key, { status: "pending", requestId: "", line, url: before?.url, handle: before?.handle, reference: before?.reference });
+  try {
+    const { requestId } = await post<{ requestId: string }>("/api/voice", {
+      operation: operation(),
+      name: character.name.trim(),
+      voice,
+      personality: character.personality,
+      line,
+    });
+    const job = await waitForJob(requestId, "image");
+    if (job.status !== "completed" || !job.url) throw new ApiError("voice", job.error?.message ?? "The voice could not be made. Try again.");
+    let saved: { id?: string; handle?: string } = {};
+    try {
+      // Mock results are local files; only a real clip can be saved on Mage.
+      if (job.url.startsWith("https://")) saved = await post("/api/voice", { name: character.name.trim(), keep: job.url, replace: before?.reference });
+    } catch {
+      // The sample still plays; the film falls back to the written description.
+    }
+    setVoice(key, { status: "ready", requestId, line, url: job.url, handle: saved.handle, reference: saved.id });
+  } catch (error) {
+    setVoice(key, { status: "failed", requestId: "", line, url: before?.url, handle: before?.handle, reference: before?.reference, error: message(error) });
+  } finally {
+    tracking.delete("voice:" + key);
+  }
 }
 
 function setFrame(id: string, vid: string, index: number, patch: Partial<Keyframe>) {
