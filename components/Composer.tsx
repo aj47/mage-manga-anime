@@ -14,7 +14,8 @@ import { appearance } from "@/lib/cast";
 import { GEMS } from "@/lib/film";
 import { forgetCharacter, openProject, removeProject, useStore } from "@/lib/client/store";
 import { GALLERY, galleryMedia } from "@/lib/gallery";
-import { characterKey, IDEA_MAX, MAX_PAGES, savedCharacters } from "@/lib/series";
+import { castable, characterKey, IDEA_MAX, MAX_PAGES, type SavedCharacter } from "@/lib/series";
+import { lookFor, useAccount } from "@/lib/client/account";
 import { STYLES, type CustomStyle } from "@/lib/styles";
 import type { Project } from "@/lib/types";
 
@@ -52,10 +53,28 @@ export function Composer({ recents, preview, mock }: { recents: Project[]; previ
   const stats = outcomes(recents);
   // Characters from earlier scenes that have a design sheet can be cast again as they are.
   const { forgotten } = useStore();
+  const account = useAccount();
+  // Characters saved to the Mage account come first, then ones from this browser's scenes.
   // A sheet from a test-mode scene is a sample picture, so it is only offered again in test mode.
-  const saved = savedCharacters(recents, 8, forgotten).filter(
+  const saved = castable(recents, account.characters, 12, forgotten).filter(
     (c) => (mock || c.url.startsWith("https://")) && !cast.some((m) => isSaved(m) && m.url === c.url),
   );
+  const [describing, setDescribing] = useState<string>();
+  // A character made in the Mage app has a portrait but no written look; read one from it before casting.
+  async function pick(character: SavedCharacter) {
+    let chosen = character;
+    if (character.mage && !character.look.trim()) {
+      setDescribing(character.mage.id);
+      try {
+        chosen = { ...character, look: await lookFor(character.mage.id) };
+      } catch {
+        /* Cast it anyway: the portrait still goes with every draw. */
+      } finally {
+        setDescribing(undefined);
+      }
+    }
+    setCast((list) => (list.length < 3 ? [...list, chosen] : list));
+  }
   const sheets = cast.filter(wantsSheet).length;
   const ready = !preview && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
   const pageGems = style === "custom" ? GEMS.edit : GEMS.page;
@@ -223,28 +242,36 @@ export function Composer({ recents, preview, mock }: { recents: Project[]; previ
             </div>
             {saved.length > 0 && cast.length < 3 && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2 text-xs text-fog">
-                <span>From your scenes</span>
+                <span>{account.characters.length ? "Your characters" : "From your scenes"}</span>
                 {saved.map((character) => (
                   <span key={character.url} className="flex items-center rounded-full border border-ash text-paper/90 transition hover:border-fog">
                     <button
                       type="button"
-                      title={`Cast ${character.name} again, drawn from the same design sheet. Free. ${appearance(character)}`}
-                      onClick={() => setCast((list) => (list.length < 3 ? [...list, character] : list))}
-                      className="flex items-center gap-1.5 py-0.5 pl-0.5 pr-1"
+                      disabled={!!describing}
+                      title={
+                        character.mage
+                          ? `Cast @${character.mage.handle} from your Mage account. Free. ${appearance(character)}`
+                          : `Cast ${character.name} again, drawn from the same design sheet. Free. ${appearance(character)}`
+                      }
+                      onClick={() => void pick(character)}
+                      className={`flex items-center gap-1.5 py-0.5 pl-0.5 ${character.mage ? "pr-2" : "pr-1"}`}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={character.url} alt="" className="size-6 rounded-full object-cover" />
-                      {character.name}
+                      {describing && describing === character.mage?.id ? "Reading…" : character.name}
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${character.name} from your characters`}
-                      title="Delete this character from the list. The scenes they are in are kept."
-                      onClick={() => forgetCharacter(characterKey(character))}
-                      className="py-1 pl-0.5 pr-2 text-fog transition hover:text-paper"
-                    >
-                      <X className="size-3" />
-                    </button>
+                    {/* One kept in the Mage account is removed there; one from this browser's scenes is only hidden here. */}
+                    {!character.mage && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${character.name} from your characters`}
+                        title="Delete this character from the list. The scenes they are in are kept."
+                        onClick={() => forgetCharacter(characterKey(character))}
+                        className="py-1 pl-0.5 pr-2 text-fog transition hover:text-paper"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
@@ -480,7 +507,9 @@ export function Composer({ recents, preview, mock }: { recents: Project[]; previ
                     onClick={() => {
                       void ask({
                         title: "Remove this scene?",
-                        body: "Its storyboard, pages and saved takes are removed from this browser. This cannot be undone.",
+                        body: `Its storyboard, pages and saved takes are removed from this browser${
+                          account.connected ? " and your account" : ""
+                        }. This cannot be undone.`,
                         confirm: "Remove",
                         danger: true,
                       }).then((go) => go && removeProject(project.id));

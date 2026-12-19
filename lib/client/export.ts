@@ -168,9 +168,10 @@ export async function filmsZip(films: { name: string; url: string }[], onProgres
  * Joins a story's films into one, in order. It runs in the browser: each film is decoded and
  * every frame and stretch of sound is encoded again into a single H.264 file with its time
  * moved along by the films before it. A film of another size is fitted to the first one's.
- * Nothing is uploaded.
+ * With `maxBytes`, the file is kept under that size for sharing: the picture is given the
+ * bitrate that fits, and is made 720p when that bitrate is too low for 1080p. Nothing is uploaded.
  */
-export async function joinFilms(urls: string[], onProgress?: (progress: number) => void) {
+export async function joinFilms(urls: string[], onProgress?: (progress: number) => void, maxBytes?: number) {
   if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") throw new BurnUnsupported();
   const { ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, Input, Mp4OutputFormat, Output, Quality, VideoSampleSink, VideoSampleSource } =
     await import("mediabunny");
@@ -187,17 +188,28 @@ export async function joinFilms(urls: string[], onProgress?: (progress: number) 
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  // What is left for the picture each second once the sound and the file's own overhead are taken out.
+  const soundRate = 128_000;
+  const pictureRate = maxBytes ? Math.max(400_000, Math.floor((maxBytes * 8 * 0.94) / total - soundRate)) : 0;
   // About twice what the film models deliver, so the second encode costs no visible detail.
-  const video = new VideoSampleSource({ codec: "avc", quality: new Quality("high") });
+  const video = new VideoSampleSource(maxBytes ? { codec: "avc", bitrate: pictureRate } : { codec: "avc", quality: new Quality("high") });
   output.addVideoTrack(video);
   // The film models write sound at 32 kHz, which browsers will not encode as AAC, so it is
   // brought to 48 kHz stereo on the way through. That also evens out films that differ.
   const audio = parts.some((part) => part.sound)
-    ? new AudioSampleSource({ codec: "aac", quality: new Quality("high"), transform: { sampleRate: 48000, numberOfChannels: 2 } })
+    ? new AudioSampleSource({
+        codec: "aac",
+        ...(maxBytes ? { bitrate: soundRate } : { quality: new Quality("high") }),
+        transform: { sampleRate: 48000, numberOfChannels: 2 },
+      })
     : null;
   if (audio) output.addAudioTrack(audio);
   await output.start();
-  const { displayWidth: width, displayHeight: height } = parts[0].picture;
+  // Under about 2.5 megabits a second, 1080p turns to blocks, so a tight file is made 720p.
+  const full = parts[0].picture;
+  const shrink = maxBytes && pictureRate < 2_500_000 ? Math.min(1, 720 / Math.min(full.displayWidth, full.displayHeight)) : 1;
+  const width = Math.round((full.displayWidth * shrink) / 2) * 2;
+  const height = Math.round((full.displayHeight * shrink) / 2) * 2;
   let offset = 0;
   // Set when either the picture or the sound fails, so the other stops instead of running on.
   let failed = false;

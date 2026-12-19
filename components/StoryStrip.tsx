@@ -60,6 +60,9 @@ const slug = (text: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "koma";
 
+/** The size most messaging and social apps take a video at without squeezing it again. */
+const SHARE_BYTES = 25 * 1000 * 1000;
+
 const pill = "flex items-center gap-1.5 rounded-full border border-ash px-3 py-1.5 transition enabled:hover:border-fog disabled:opacity-50";
 const rowLabel = "w-[4.75rem] shrink-0 pt-1.5 text-[11px] uppercase tracking-[0.18em] text-fog";
 
@@ -72,7 +75,7 @@ const rowLabel = "w-[4.75rem] shrink-0 pt-1.5 text-[11px] uppercase tracking-[0.
 export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; current: string; beats?: string[] }) {
   const [view, setView] = useState<"read" | "watch" | null>(null);
   const [covering, setCovering] = useState(false);
-  const [saving, setSaving] = useState<{ what: "manga" | "films" | "film"; progress: number } | null>(null);
+  const [saving, setSaving] = useState<{ what: "manga" | "films" | "film" | "share"; progress: number } | null>(null);
   const [saveError, setSaveError] = useState<boolean | string>(false);
   const total = Math.max(pages.length, beats.length);
   const drawn = pages.filter(drawnPage);
@@ -103,7 +106,7 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   }, [hostId, cover?.status, cover?.requestId]);
   const title = cover?.title || pages[0]?.script?.title || "Story";
   const locked = pages.some((p) => p.example);
-  const save = async (what: "manga" | "films" | "film") => {
+  const save = async (what: "manga" | "films" | "film" | "share") => {
     setSaving({ what, progress: 0 });
     setSaveError(false);
     try {
@@ -111,14 +114,14 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
       const blob =
         what === "manga"
           ? await mangaPdf([...(cover?.url ? [cover.url] : []), ...drawn.map((p) => drawnPage(p)!)], title, onProgress)
-          : what === "film"
-            ? await joinFilms(films.map((p) => filmOf(p)!), onProgress)
+          : what === "film" || what === "share"
+            ? await joinFilms(films.map((p) => filmOf(p)!), onProgress, what === "share" ? SHARE_BYTES : undefined)
             : await filmsZip(
               films.map((p) => ({ name: `page-${p.series?.page}-${slug(p.script?.title ?? "film")}.mp4`, url: filmOf(p)! })),
               onProgress,
             );
       const url = URL.createObjectURL(blob);
-      saveAs(url, `${slug(title)}${what === "manga" ? ".pdf" : what === "film" ? ".mp4" : "-films.zip"}`);
+      saveAs(url, `${slug(title)}${what === "manga" ? ".pdf" : what === "film" ? ".mp4" : what === "share" ? "-share.mp4" : "-films.zip"}`);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       setSaveError(
@@ -406,6 +409,18 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
                   >
                     <Download className="size-3.5" />
                     {saving?.what === "film" ? `Joining the films ${Math.round(saving.progress * 100)}%` : "Whole film · MP4"}
+                  </button>
+                )}
+                {films.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={!!saving}
+                    title="The whole film again, kept under 25 MB so it can be sent in a message or posted. A long story is made 720p to fit."
+                    onClick={() => void save("share")}
+                    className={pill}
+                  >
+                    <Download className="size-3.5" />
+                    {saving?.what === "share" ? `Making the share copy ${Math.round(saving.progress * 100)}%` : "Share copy · under 25 MB"}
                   </button>
                 )}
                 {films.length > 1 && (

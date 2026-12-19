@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { reserve } from "./budget";
 import type { Job, JobStatus } from "./types";
 
@@ -24,8 +25,17 @@ interface MageRequest {
   error?: { code: string; message: string; reason?: string } | null;
 }
 
+/** The connected person's own Mage key, for the request being handled. Unset for guests. */
+const ownKey = new AsyncLocalStorage<string>();
+
+/** Runs `fn` with every Mage call made on the person's own key and charged to their gems. */
+export const asUser = <T>(key: string, fn: () => T) => ownKey.run(key, fn);
+export const onOwnKey = () => ownKey.getStore() !== undefined;
+/** Runs `fn` on the deployment's own key, even inside a connected request. */
+export const asDeployment = <T>(fn: () => T) => ownKey.exit(fn);
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const key = process.env.MAGE_API_KEY;
+  const key = ownKey.getStore() ?? process.env.MAGE_API_KEY;
   if (!key) throw new MageError("unauthorized", "MAGE_API_KEY is not set.", 500);
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -58,7 +68,9 @@ export function explain(error: { code: string; message?: string; reason?: string
     case "content_blocked":
       return `The model's content filter blocked this${error.reason && error.reason !== "unspecified" ? ` (${error.reason})` : ""}. Try rewording the scene.`;
     case "insufficient_gems":
-      return "The demo has run out of Mage gems.";
+      return onOwnKey() ? "Your Mage account is out of gems." : "The demo has run out of Mage gems.";
+    case "unauthorized":
+      return onOwnKey() ? "Mage did not accept your API key. Connect again with a current key." : (error.message ?? "Unauthorized.");
     case "payment_required":
       return "The Mage API key on this deployment is not active yet.";
     case "too_many_requests":
@@ -82,7 +94,8 @@ export async function submit(
   mockFrame?: number,
 ): Promise<Job> {
   if (isMock) return { id: `mock_${kind}_${Date.now()}_${operation}_${mockFrame ?? 0}`, status: "queued" };
-  await reserve(operation, cost);
+  // The shared allowance only limits the deployment's own key. A connected account pays its own way.
+  if (!onOwnKey()) await reserve(operation, cost);
   const r = await call<MageRequest>(`/${architecture}/generate`, {
     method: "POST",
     headers: { "Idempotency-Key": operation },
@@ -129,4 +142,48 @@ export async function saveVoice(name: string, audio: string, replace?: string) {
   // The old clip is only in the way; failing to remove it changes nothing for the user.
   if (replace) await call(`/references/${encodeURIComponent(replace)}`, { method: "DELETE" }).catch(() => undefined);
   return { id: saved.id, handle: saved.handle };
+}
+
+/** The gems the key in use can spend. */
+export async function balance(): Promise<number> {
+  return (await call<{ gems: { balance: number } }>("/account")).gems.balance;
+}
+
+/** A character saved in the person's Mage account: a permanent portrait, a handle, optionally a voice. */
+export interface MageCharacter {
+  id: string;
+  handle: string;
+  name: string;
+  description: string | null;
+  image_url: string;
+  voice_url: string | null;
+  created_at: string;
+}
+
+export async function listCharacters(limit = 60): Promise<MageCharacter[]> {
+  const found: MageCharacter[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { data: MageCharacter[]; next_cursor: string | null } = await call(
+      "/characters" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+    );
+    found.push(...page.data);
+    cursor = page.next_cursor;
+  } while (cursor && found.length < limit);
+  return found.slice(0, limit);
+}
+
+/** Saving a character costs no gems (checked 2026-12-19). Mage derives a unique handle from the name. */
+export async function createCharacter(input: { name: string; image: string; description?: string }) {
+  return call<MageCharacter>("/characters", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function deleteCharacter(id: string) {
+  const key = ownKey.getStore() ?? process.env.MAGE_API_KEY;
+  const res = await fetch(`${BASE}/characters/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${key}` },
+    cache: "no-store",
+  });
+  if (!res.ok && res.status !== 404) throw new MageError("internal_error", `Mage returned ${res.status}`, res.status);
 }

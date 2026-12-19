@@ -7,6 +7,7 @@ import { recap, seriesPages, sharedSheets, type SavedCharacter } from "../series
 import type { StyleInput } from "../styles";
 import type { Character, Film, Project, Script, Sheet, Take, PageVersion, Keyframe, FilmCheck } from "../types";
 import { ApiError, post, waitForJob } from "./api";
+import { saveCharacter } from "./account";
 import { analyzeFilm } from "./frames";
 import {
   addProject,
@@ -164,7 +165,8 @@ function carried(source: Project) {
   return (source.script?.characters ?? []).map((character, index) => {
     const sheet = source.sheets?.[index];
     const ready = sheet?.status === "ready" && sheet.url ? sheet : undefined;
-    return { ...written(character), requestId: ready?.requestId ?? "", url: ready?.url };
+    // A character saved to the Mage account is carried by its permanent portrait, which outlives the sheet's 30 days.
+    return { ...written(character), requestId: ready?.requestId ?? "", url: ready?.mage?.url ?? ready?.url, mage: ready?.mage };
   });
 }
 
@@ -339,6 +341,25 @@ function setSheet(projectId: string, index: number, sheet: Sheet | null) {
 }
 
 /**
+ * Saves a character with a finished design sheet to the connected Mage account. Mage keeps
+ * the sheet as the character's portrait for good, so later scenes can cast it after the
+ * sheet itself has expired. The page is not redrawn: the sheet it was drawn from is unchanged.
+ */
+export async function saveToAccount(projectId: string, index: number) {
+  const project = getProject(projectId);
+  const character = project?.script?.characters[index];
+  const sheet = project?.sheets?.[index];
+  if (!character || sheet?.status !== "ready" || !sheet.url || sheet.mage || locked(projectId)) return;
+  const saved = await saveCharacter({ name: character.name.trim() || "Character", look: appearance(character), voice: character.voice, image: sheet.url });
+  patchProject(projectId, (p) => ({
+    ...p,
+    sheets: p.sheets?.map((s, i) =>
+      s && i === index && s.url === sheet.url ? { ...s, mage: { id: saved.id, handle: saved.handle, url: saved.url } } : s,
+    ),
+  }));
+}
+
+/**
  * The earlier sheet a redo is drawn from, when only the outfit has changed since: the body
  * is as the sheet shows it, so the face is kept and the character is dressed again.
  */
@@ -460,7 +481,7 @@ export async function writeScript(projectId: string) {
       sheets: script.characters.map((_, i): Sheet | null => {
         const member = given[i];
         const drawnFrom = member && { look: member.look.trim(), outfit: member.outfit?.trim() ?? "" };
-        if (member?.url) return { requestId: member.requestId, status: "ready", url: member.url, drawnFrom };
+        if (member?.url) return { requestId: member.requestId, status: "ready", url: member.url, drawnFrom, mage: member.mage };
         return member?.requestId ? { requestId: member.requestId, status: "pending", drawnFrom } : null;
       }),
     }));

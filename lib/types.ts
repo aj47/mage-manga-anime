@@ -64,6 +64,8 @@ export interface Job {
 
 /** A character's design sheet: three views of the character, used as a reference image. */
 export interface Sheet {
+  /** Set once the character is saved to the person's Mage account, where its portrait is kept for good. */
+  mage?: { id: string; handle: string; url: string };
   interrupted?: boolean;
   requestId: string;
   status: "pending" | "ready" | "failed";
@@ -168,6 +170,8 @@ export interface Film {
 }
 
 export interface Project {
+  /** Last change, so the copy in this browser and the one in the account can tell which is newer. */
+  updatedAt?: number;
   /** Set on a saved gallery example opened as a project: everything can be explored, nothing can be generated. */
   example?: string;
   receipts?: Record<string, number | null>;
@@ -193,7 +197,7 @@ export interface Project {
    * uploaded with a sheet being drawn, by request id) and ones carried over from an earlier
    * scene (a finished sheet, by url).
    */
-  given?: (Character & { requestId: string; url?: string })[];
+  given?: (Character & { requestId: string; url?: string; mage?: Sheet["mage"] })[];
   /** How many pages the idea was asked to be told in, until the story has been planned. */
   pages?: number;
   /** Set on a page of an ongoing story: which series it belongs to and where it comes in it. */
@@ -224,4 +228,22 @@ export interface Project {
   filmOptions?: FilmOptions;
   error?: string;
   createdAt: number;
+}
+
+/** What Koma keeps about a saved character beyond Mage's 500-character notes. */
+export interface CharacterNotes {
+  id: string;
+  look: string;
+  voice?: string;
+}
+
+/** A character in the person's Mage account, ready to cast: its portrait, handle, look and voice. */
+export interface AccountCharacter {
+  id: string;
+  handle: string;
+  name: string;
+  look: string;
+  voice?: string;
+  url: string;
+  hasVoiceClip: boolean;
 }

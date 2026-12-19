@@ -1,8 +1,9 @@
 "use client";
 
-import { ImageUp, Play, Plus, RefreshCw, Sparkles, Square, X } from "lucide-react";
+import { BookmarkPlus, Check, ImageUp, Play, Plus, RefreshCw, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { designCharacter, editScript, keepsFace, sampleLine, sampleVoice, trackSheet } from "@/lib/client/actions";
+import { designCharacter, editScript, keepsFace, sampleLine, sampleVoice, saveToAccount, trackSheet } from "@/lib/client/actions";
+import { useAccount } from "@/lib/client/account";
 import { useStore, voiceKey } from "@/lib/client/store";
 import { appearance } from "@/lib/cast";
 import { fileToDataUrl } from "@/lib/client/image";
@@ -210,6 +211,7 @@ function Portrait({ project, index }: { project: Project; index: number }) {
           }}
         />
       </div>
+      <SaveToMage project={project} index={index} />
     </div>
   );
 }
@@ -286,5 +288,37 @@ function VoiceSampler({ project, index }: { project: Project; index: number }) {
         {sample?.url ? "Another" : sample?.status === "failed" ? "Try again" : `Sample · ${GEMS.voice}`}
       </button>
     </>
+  );
+}
+
+/** Keeps a designed character in the person's Mage account, to cast in any later scene. */
+function SaveToMage({ project, index }: { project: Project; index: number }) {
+  const account = useAccount();
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const sheet = project.sheets?.[index];
+  if (sheet?.mage)
+    return (
+      <p className="mt-1 truncate text-center text-[11px] text-fog" title="Saved in your Mage account. Its portrait does not expire.">
+        <Check className="mr-0.5 inline size-3" />@{sheet.mage.handle}
+      </p>
+    );
+  if (!account.connected || sheet?.status !== "ready" || !sheet.url || project.example) return null;
+  return (
+    <button
+      type="button"
+      disabled={state === "saving"}
+      title="Save to your Mage account. The portrait is kept for good, so you can cast this character in later scenes. Free."
+      onClick={() => {
+        setState("saving");
+        saveToAccount(project.id, index).then(
+          () => setState("idle"),
+          () => setState("failed"),
+        );
+      }}
+      className="mt-1 flex w-full items-center justify-center gap-1 rounded-md border border-ash py-1.5 text-xs transition enabled:hover:border-fog disabled:opacity-40"
+    >
+      <BookmarkPlus className="size-3.5" />
+      {state === "saving" ? "Saving…" : state === "failed" ? "Retry save" : "Save to Mage"}
+    </button>
   );
 }

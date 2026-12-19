@@ -1,5 +1,5 @@
 import { appearance } from "./cast";
-import type { Character, Project, Script } from "./types";
+import type { AccountCharacter, Character, Project, Script, Sheet } from "./types";
 
 /** How long an idea may be: a line, or a whole story told in detail. */
 export const IDEA_MAX = 6000;
@@ -44,6 +44,8 @@ export interface SavedCharacter extends Character {
   /** The finished design sheet, and the Mage request that drew it. */
   requestId: string;
   url: string;
+  /** Set for a character in the person's Mage account; `url` is then its permanent portrait. */
+  mage?: Sheet["mage"];
 }
 
 /** What makes two saved characters the same one: the name and what is drawn. */
@@ -64,7 +66,7 @@ export function savedCharacters(projects: Project[], limit = 8, forgotten: strin
       const key = characterKey(character);
       if (sheet?.status !== "ready" || !sheet.url || seen.has(key)) return;
       seen.add(key);
-      found.push({ ...character, requestId: sheet.requestId, url: sheet.url });
+      found.push({ ...character, requestId: sheet.requestId, url: sheet.mage?.url ?? sheet.url, mage: sheet.mage });
     });
   }
   return found.slice(0, limit);
@@ -95,4 +97,25 @@ export function sharedSheets(project: Project, projects: Project[]) {
     return own;
   });
   return found ? sheets : project.sheets;
+}
+
+/**
+ * The cast picker on the first screen: characters saved to the Mage account first, since
+ * their portraits never expire, then ones from this browser's scenes that are not saved.
+ */
+export function castable(projects: Project[], account: AccountCharacter[], limit = 12, forgotten: string[] = []): SavedCharacter[] {
+  const saved = account.map(
+    (c): SavedCharacter => ({
+      name: c.name,
+      look: c.look,
+      voice: c.voice,
+      requestId: "",
+      url: c.url,
+      mage: { id: c.id, handle: c.handle, url: c.url },
+    }),
+  );
+  const ids = new Set(account.map((c) => c.id));
+  const urls = new Set(account.map((c) => c.url));
+  const local = savedCharacters(projects, limit, forgotten).filter((c) => !(c.mage && ids.has(c.mage.id)) && !urls.has(c.url));
+  return [...saved, ...local].slice(0, limit);
 }
