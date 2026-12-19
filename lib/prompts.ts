@@ -63,6 +63,33 @@ Lettering is in English, in a hand-lettered manga font inside clean white speech
   }`;
 }
 
+/**
+ * The cover of the whole manga: one illustration with the title lettered on it. `designed`
+ * names the characters whose design sheets are attached, and with `styleReference` the
+ * user's style picture follows them. A cover is in colour even when the pages are not.
+ */
+export function coverPrompt(
+  title: string,
+  image: string,
+  characters: Script["characters"],
+  styleId: StyleInput,
+  designed: string[] = [],
+  styleReference = false,
+) {
+  const style = getStyle(styleId);
+  return `The front cover of a manga volume, a single full-colour illustration: ${style.anime}.
+Portrait, full bleed, composed like a published cover: one striking image with room at the top for the title, not a page of panels.
+
+Cover illustration: ${image}
+
+Characters, drawn exactly as described:
+${characters.map((c) => `- ${c.name}: ${drawn(c)}`).join("\n")}
+
+The title "${title}" is lettered large across the top in a bold hand-drawn manga logo, spelled exactly as written. No other text of any kind: no subtitle, no author, no volume number, no price, no barcode, no speech bubbles, no signature, no watermark.${sheetNote(designed)}${
+    styleReference ? STYLE_NOTE.replace("draw this page in", "draw this cover in") : ""
+  }`;
+}
+
 export function editPrompt(instruction: string) {
   return `Edit this manga page: ${instruction.trim()}
 Change only what the instruction asks for. Keep the panel layout, every other panel, the character designs, the lettering and the art style exactly as they are.`;

@@ -210,6 +210,11 @@ export interface Project {
    * by page version, since a redraw or an edit changes what there is to go on from.
    */
   ideas?: Record<string, string[]>;
+  /**
+   * The cover of the story this page belongs to, kept on its first page: the title lettered
+   * on it, and the drawing as a Mage request.
+   */
+  cover?: { title: string; requestId: string; status: "pending" | "ready" | "failed"; url?: string; error?: string };
   /** Design sheets, in the same order as `script.characters`. */
   sheets?: (Sheet | null)[];
   versions: PageVersion[];

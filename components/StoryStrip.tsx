@@ -1,20 +1,25 @@
 "use client";
 
-import { BookOpen, ChevronLeft, ChevronRight, Play, X } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Download, ImagePlus, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   animateStory,
   approveStoryboard,
+  makeCover,
   pageFilmCost,
   pagesToAnimate,
   pagesWaiting,
   renderWaiting,
+  storyCover,
   storyFilmCost,
   STORY_PAGES_AT_ONCE,
+  trackCover,
   waitingFilmCost,
 } from "@/lib/client/actions";
 import { ask } from "@/lib/client/confirm";
+import { filmsZip, mangaPdf } from "@/lib/client/export";
+import { saveAs } from "@/lib/client/subtitles";
 import { currentVersion, openProject } from "@/lib/client/store";
 import { Elapsed } from "./Elapsed";
 import { DEFAULT_FILM_OPTIONS, draftOptions, filmModel, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
@@ -43,13 +48,26 @@ function stateOf(project: Project) {
   return "Storyboard";
 }
 
+const slug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "koma";
+
+const pill = "flex items-center gap-1.5 rounded-full border border-ash px-3 py-1.5 transition enabled:hover:border-fog disabled:opacity-50";
+const rowLabel = "w-[4.75rem] shrink-0 pt-1.5 text-[11px] uppercase tracking-[0.18em] text-fog";
+
 /**
- * A story's pages side by side: where each one stands, a way to step to any of them, and
- * the whole story read as a manga or watched as its films played back to back. `beats` are
- * the pages a planned story still has to write.
+ * Everything that is about the whole story and not one page of it, in a panel of its own:
+ * the cover and the pages side by side with where each one stands, then reading and
+ * watching, making (the cover, every page, every film) and downloading (the manga as one
+ * PDF, the films as one zip). `beats` are the pages a planned story still has to write.
  */
 export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; current: string; beats?: string[] }) {
   const [view, setView] = useState<"read" | "watch" | null>(null);
+  const [covering, setCovering] = useState(false);
+  const [saving, setSaving] = useState<{ what: "manga" | "films"; progress: number } | null>(null);
+  const [saveError, setSaveError] = useState(false);
   const total = Math.max(pages.length, beats.length);
   const drawn = pages.filter(drawnPage);
   const films = pages.filter(filmOf);
@@ -57,7 +75,8 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   const waiting = pages.filter((p) => p.review && p.script && !p.versions.length);
   const designing = pages.some((p) => p.sheets?.some((sheet) => sheet?.status === "pending"));
   // The whole story is animated with the options chosen on the page that is open.
-  const options = pages.find((p) => p.id === current)?.filmOptions ?? DEFAULT_FILM_OPTIONS;
+  const open = pages.find((p) => p.id === current);
+  const options = open?.filmOptions ?? DEFAULT_FILM_OPTIONS;
   const final = pagesToAnimate(pages);
   // Films that stopped on their shot review can be sent to render together.
   const held = pagesWaiting(pages);
@@ -69,6 +88,36 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   });
   const started = Math.min(...filming.map((f) => f.film.createdAt));
   const drafts = isDraft(options) ? [] : pagesToAnimate(pages, true);
+  const found = storyCover(pages);
+  const cover = found?.cover;
+  const hostId = found?.host.id;
+  // A cover that was being drawn when the tab was closed is picked up again.
+  useEffect(() => {
+    if (hostId && cover?.status === "pending") void trackCover(hostId);
+  }, [hostId, cover?.status, cover?.requestId]);
+  const title = cover?.title || pages[0]?.script?.title || "Story";
+  const locked = pages.some((p) => p.example);
+  const save = async (what: "manga" | "films") => {
+    setSaving({ what, progress: 0 });
+    setSaveError(false);
+    try {
+      const onProgress = (progress: number) => setSaving({ what, progress });
+      const blob =
+        what === "manga"
+          ? await mangaPdf([...(cover?.url ? [cover.url] : []), ...drawn.map((p) => drawnPage(p)!)], title, onProgress)
+          : await filmsZip(
+              films.map((p) => ({ name: `page-${p.series?.page}-${slug(p.script?.title ?? "film")}.mp4`, url: filmOf(p)! })),
+              onProgress,
+            );
+      const url = URL.createObjectURL(blob);
+      saveAs(url, `${slug(title)}${what === "manga" ? ".pdf" : "-films.zip"}`);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(null);
+    }
+  };
   const animateAll = async (draft: boolean) => {
     const list = draft ? drafts : final;
     const used = draft ? draftOptions(options) : options;
@@ -126,8 +175,44 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   };
 
   return (
-    <nav aria-label="Pages of this story" className="mt-3">
-      <ol className="flex gap-2 overflow-x-auto pb-1">
+    <>
+      <section aria-label="The whole story" className="mt-3 rounded-xl border border-ash bg-coal/70 p-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-seal">The whole story</h2>
+          <p className="min-w-0 truncate text-xs text-fog">
+            {cover?.title ? `${cover.title} · ` : ""}
+            {total} pages · {drawn.length} drawn · {films.length} filmed
+          </p>
+        </div>
+        <ol className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
+          <li className="w-20 shrink-0">
+            <button
+              type="button"
+              disabled={locked || cover?.status === "pending" || (!cover?.url && !pages.some((p) => p.script))}
+              title={cover?.url ? "Open the story from its cover" : "Have a cover drawn for the whole manga, with its title on it"}
+              onClick={() => (cover?.url ? setView("read") : setCovering(true))}
+              className="block w-full text-left opacity-90 transition enabled:hover:opacity-100"
+            >
+              <span
+                className={`relative grid aspect-[2/3] place-items-center overflow-hidden rounded-md ${
+                  cover?.url ? "bg-paper" : "border border-dashed border-fog/60 bg-coal text-fog"
+                }`}
+              >
+                {cover?.url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={cover.url} alt={`Cover: ${cover.title}`} className="size-full object-cover" />
+                ) : cover?.status === "pending" ? (
+                  <span className="inking absolute inset-0 opacity-30" />
+                ) : (
+                  <ImagePlus className="size-5" />
+                )}
+              </span>
+              <span className="mt-1.5 block truncate text-xs text-paper/90">Cover</span>
+              <span className="block truncate text-[11px] text-fog">
+                {cover?.status === "pending" ? "Drawing" : cover?.url ? "Ready" : cover?.status === "failed" ? "Failed" : "Make one"}
+              </span>
+            </button>
+          </li>
         {Array.from({ length: total }, (_, index) => {
           const page = pages.find((p) => p.series?.page === index + 1);
           const url = page && drawnPage(page);
@@ -170,8 +255,8 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
             </li>
           );
         })}
-      </ol>
-      {filming.length > 0 && (
+        </ol>
+        {filming.length > 0 && (
         <p role="status" className="mt-2 flex flex-wrap items-center gap-x-2 rounded-lg border border-seal/40 bg-seal/10 px-3 py-2 text-sm">
           <span className="size-2 animate-pulse rounded-full bg-seal" />
           <b className="font-medium">
@@ -185,23 +270,38 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
           </span>
         </p>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        {drawn.length > 1 && (
+        {cover?.status === "failed" && <p className="mt-2 text-sm text-orange-300">{cover.error}</p>}
+        <div className="mt-3 space-y-2 border-t border-ash pt-3 text-xs">
+          {(drawn.length > 0 || films.length > 0) && (
+            <div className="flex gap-2">
+              <span className={rowLabel}>Open</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {drawn.length > 0 && (
+                  <button type="button" onClick={() => setView("read")} className={pill}>
+                    <BookOpen className="size-3.5" /> Read the story
+                  </button>
+                )}
+                {films.length > 0 && (
+                  <button type="button" onClick={() => setView("watch")} className={pill}>
+                    <Play className="size-3.5" /> Watch the story
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {!locked && (
+            <div className="flex gap-2">
+              <span className={rowLabel}>Make</span>
+              <div className="flex flex-wrap items-center gap-2">
+        {waiting.length > 1 && (
           <button
             type="button"
-            onClick={() => setView("read")}
-            className="flex items-center gap-1.5 rounded-full border border-ash px-3 py-1.5 transition hover:border-fog"
+            disabled={designing}
+            title="Draws every page that is still a storyboard, from the cast and panels as they stand"
+            onClick={() => waiting.forEach((p) => void approveStoryboard(p.id))}
+            className={pill}
           >
-            <BookOpen className="size-3.5" /> Read the story
-          </button>
-        )}
-        {films.length > 1 && (
-          <button
-            type="button"
-            onClick={() => setView("watch")}
-            className="flex items-center gap-1.5 rounded-full border border-ash px-3 py-1.5 transition hover:border-fog"
-          >
-            <Play className="size-3.5" /> Watch the story
+            Draw all {waiting.length} storyboards · about {(waiting.length * GEMS.page).toLocaleString("en-US")} gems
           </button>
         )}
         {held.length > 0 && (
@@ -254,25 +354,142 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
             Draft the story · ~{gems(storyFilmCost(pages, options, true))} gems
           </button>
         )}
-        {waiting.length > 1 && (
-          <button
-            type="button"
-            disabled={designing}
-            title="Draws every page that is still a storyboard, from the cast and panels as they stand"
-            onClick={() => waiting.forEach((p) => void approveStoryboard(p.id))}
-            className="rounded-full border border-ash px-3 py-1.5 transition enabled:hover:border-fog disabled:opacity-40"
-          >
-            Draw all {waiting.length} storyboards · about {(waiting.length * GEMS.page).toLocaleString("en-US")} gems
+                <button
+                  type="button"
+                  disabled={cover?.status === "pending" || !pages.some((p) => p.script)}
+                  title="One illustration for the whole manga with its title lettered on it, drawn from the cast's design sheets"
+                  onClick={() => setCovering(true)}
+                  className={pill}
+                >
+                  <ImagePlus className="size-3.5" /> {cover?.status === "pending" ? "Drawing the cover" : cover ? "Redo the cover" : "Make a cover"}
+                </button>
+              </div>
+            </div>
+          )}
+          {drawn.length > 0 && (
+            <div className="flex gap-2">
+              <span className={rowLabel}>Download</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!!saving}
+                  title={`The whole manga as one PDF: ${cover?.url ? "the cover, then " : ""}every drawn page in order, at full quality`}
+                  onClick={() => void save("manga")}
+                  className={pill}
+                >
+                  <Download className="size-3.5" />
+                  {saving?.what === "manga"
+                    ? `Building the PDF ${Math.round(saving.progress * 100)}%`
+                    : `Manga · PDF · ${drawn.length + (cover?.url ? 1 : 0)} pages`}
+                </button>
+                {films.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={!!saving}
+                    title="Every film of the story in one zip, named in page order"
+                    onClick={() => void save("films")}
+                    className={pill}
+                  >
+                    <Download className="size-3.5" />
+                    {saving?.what === "films" ? `Packing the films ${Math.round(saving.progress * 100)}%` : `Films · zip · ${films.length}`}
+                  </button>
+                )}
+                {!cover?.url && <span className="text-fog">No cover yet, so the PDF starts on page 1.</span>}
+                {saveError && <span className="text-orange-300">A file is no longer available. Results are kept for 30 days.</span>}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+      {open?.series && (
+        <p className="mt-5 text-xs font-medium uppercase tracking-[0.2em] text-fog">
+          This page · Page {open.series.page} of {total}
+        </p>
+      )}
+      {view && (
+        <StoryView pages={view === "read" ? drawn : films} mode={view} cover={view === "read" ? cover : undefined} onClose={() => setView(null)} />
+      )}
+      {covering && <CoverDialog pages={pages} cover={cover} custom={open?.style === "custom"} onClose={() => setCovering(false)} />}
+    </>
+  );
+}
+
+/** Asks for the title of the manga before its cover is drawn, since the title is lettered into the picture. */
+function CoverDialog({
+  pages,
+  cover,
+  custom,
+  onClose,
+}: {
+  pages: Project[];
+  cover?: Project["cover"];
+  custom: boolean;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(cover?.title ?? "");
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink/80 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label="Make a cover"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void makeCover(pages, title);
+          onClose();
+        }}
+        className="w-full max-w-md animate-rise rounded-2xl border border-ash bg-coal p-5"
+      >
+        <h2 className="font-display text-2xl uppercase leading-tight tracking-wide">{cover ? "Redo the cover" : "Make a cover"}</h2>
+        <p className="mt-2 text-sm text-fog">
+          One illustration for the whole manga, drawn from the cast’s design sheets in the story’s style, with the title lettered
+          on it. It becomes the first page of the PDF.
+        </p>
+        <label className="mt-4 block text-xs uppercase tracking-wider text-fog">
+          Title
+          <input
+            autoFocus
+            value={title}
+            maxLength={60}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Leave empty and the director names it"
+            className="mt-1 w-full rounded-lg border border-ash bg-ink px-3 py-2 text-sm normal-case tracking-normal text-paper outline-none transition placeholder:text-fog/50 focus:border-fog"
+          />
+        </label>
+        <div className="mt-5 flex items-center justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm text-fog transition hover:text-paper">
+            Cancel
           </button>
-        )}
-      </div>
-      {view && <StoryView pages={view === "read" ? drawn : films} mode={view} onClose={() => setView(null)} />}
-    </nav>
+          <button type="submit" className="rounded-full bg-seal px-4 py-2 text-sm font-semibold text-ink transition hover:brightness-110">
+            Draw the cover · ~{custom ? GEMS.edit : GEMS.page} gems
+          </button>
+        </div>
+      </form>
+    </div>,
+    document.body,
   );
 }
 
 /** The whole story in one place: every drawn page down one column, or every film in order. */
-function StoryView({ pages, mode, onClose }: { pages: Project[]; mode: "read" | "watch"; onClose: () => void }) {
+function StoryView({
+  pages,
+  mode,
+  cover,
+  onClose,
+}: {
+  pages: Project[];
+  mode: "read" | "watch";
+  cover?: Project["cover"];
+  onClose: () => void;
+}) {
   const [at, setAt] = useState(0);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -301,6 +518,13 @@ function StoryView({ pages, mode, onClose }: { pages: Project[]; mode: "read" | 
       </button>
       {mode === "read" ? (
         <ol className="mx-auto flex max-w-2xl flex-col gap-6">
+          {cover?.url && (
+            <li>
+              <p className="mb-2 text-xs uppercase tracking-[0.2em] text-fog">Cover · {cover.title}</p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={cover.url} alt={`Cover: ${cover.title}`} className="w-full rounded-md bg-paper" />
+            </li>
+          )}
           {pages.map((p) => (
             <li key={p.id}>
               <p className="mb-2 text-xs uppercase tracking-[0.2em] text-fog">

@@ -556,6 +556,8 @@ export function removePage(projectId: string) {
   const others = seriesPages(getProjects(), project.series?.id).filter((p) => p.id !== projectId);
   removeProject(projectId);
   if (!at) return;
+  // The story's cover moves with it to whichever page is now first.
+  if (project.cover && others[0]) patchProject(others[0].id, (p) => ({ ...p, cover: p.cover ?? project.cover }));
   for (const other of others)
     patchProject(other.id, (p) => ({
       ...p,
@@ -786,6 +788,76 @@ export function pagesToAnimate(pages: Project[], draft = false) {
     if (!film) return true;
     return !draft && film.status === "ready" && !film.repaint && isDraft(film.options);
   });
+}
+
+/** A story's cover and the page that holds it. The cover is kept on the story's first page. */
+export function storyCover(pages: Project[]) {
+  const host = pages.find((p) => p.cover);
+  return host ? { host, cover: host.cover! } : undefined;
+}
+
+/** Follows a cover that is being drawn until it is ready or has failed. */
+export async function trackCover(hostId: string) {
+  const cover = getProject(hostId)?.cover;
+  const key = "cover:" + hostId;
+  if (cover?.status !== "pending" || !cover.requestId || tracking.has(key)) return;
+  tracking.add(key);
+  try {
+    const job = await poll(hostId, cover.requestId, "image");
+    patchProject(hostId, (p) =>
+      p.cover?.requestId !== cover.requestId
+        ? p
+        : {
+            ...p,
+            cover:
+              job.status === "completed" && job.url
+                ? { ...p.cover, status: "ready", url: job.url }
+                : { ...p.cover, status: "failed", error: job.error?.message ?? "The cover could not be drawn. Try again." },
+          },
+    );
+  } catch {
+    // Left pending: the next time the story is opened it is followed again.
+  } finally {
+    tracking.delete(key);
+  }
+}
+
+/**
+ * Draws the cover of a whole story: the director names it, unless `title` is given, and
+ * briefs one illustration from the pages; it is drawn from the cast's design sheets and the
+ * story's style, with the title lettered on. An earlier cover is replaced.
+ */
+export async function makeCover(pages: Project[], title?: string) {
+  const first = pages.find((p) => p.script);
+  if (!first?.script || locked(first.id)) return;
+  const key = "cover-start:" + first.id;
+  if (tracking.has(key)) return;
+  tracking.add(key);
+  // The cover lives on the first page, so there is only ever one.
+  for (const page of pages) if (page.id !== first.id && page.cover) patchProject(page.id, (p) => ({ ...p, cover: undefined }));
+  shareSheets(first.id);
+  const host = getProject(first.id) ?? first;
+  patchProject(host.id, (p) => ({ ...p, cover: { title: title?.trim() || p.cover?.title || "", requestId: "", status: "pending" } }));
+  try {
+    const drawn = await post<{ requestId: string; title: string }>("/api/cover", {
+      operation: operation(),
+      title: title?.trim() || undefined,
+      pages: pages.flatMap((p) => {
+        const script = currentVersion(p)?.snapshot ?? p.script;
+        return script ? [{ title: script.title, logline: script.logline }] : [];
+      }),
+      cast: host.script!.characters.map(written).filter((character) => character.name),
+      style: styleOf(host),
+      sheets: designed(host),
+      styleImage: host.style === "custom" ? host.customStyle?.image : undefined,
+    });
+    patchProject(host.id, (p) => ({ ...p, cover: { title: drawn.title, requestId: drawn.requestId, status: "pending" } }));
+  } catch (error) {
+    patchProject(host.id, (p) => ({ ...p, cover: { title: p.cover?.title ?? "", requestId: "", status: "failed", error: message(error) } }));
+  } finally {
+    tracking.delete(key);
+  }
+  await trackCover(host.id);
 }
 
 /** The pages of a story whose shots are painted and planned and are waiting for a go-ahead to render. */

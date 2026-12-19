@@ -272,6 +272,37 @@ export async function planStory(idea: string, pages: number, cast: Character[] =
   throw lastError;
 }
 
+const COVER_SYSTEM = `You are a manga editor commissioning the front cover of a finished short manga. You are given its pages in order and its cast.
+
+Return only a JSON object, no markdown fence: {"title": string, "image": string}
+
+"title" is the manga's title, 1 to 4 words, the kind printed on a cover. If the author gives a title, return it unchanged.
+"image" briefs the cover illustration in at most 45 words: one striking image of the lead characters that sells the story, with who is in it, how they stand or move, their expressions, where they are and the mood. It is a poster, not a scene from one page. Do not give away the ending. Do not mention text, lettering or panels.
+
+Refer to characters by name. Do not use real people, existing franchises or their characters. Write in English.`;
+
+/** Names the manga and briefs its cover, from the pages as they stand. A title the author gives is kept. */
+export async function coverBrief(pages: { title: string; logline: string }[], cast: Character[], title?: string) {
+  const given = title?.trim().slice(0, 60);
+  if (process.env.MAGE_MOCK === "1")
+    return { title: given || pages[0]?.title || "Untitled", image: `${cast.map((c) => c.name).join(" and ")} stand together, looking out at what is coming.` };
+  const user = `${given ? `The author's title: ${given}\n` : ""}Pages:\n${pages.map((p, i) => `${i + 1}. "${p.title}": ${p.logline}`).join("\n")}\nCast: ${JSON.stringify(
+    cast.map(({ name, role, personality }) => ({ name, role, personality })),
+  )}`;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const reply = z
+        .object({ title: z.string().trim().min(1), image: z.string().trim().min(10) })
+        .parse(parseJson(await chat(COVER_SYSTEM, user, 600, process.env.DIRECTOR_SCRIPT_MODEL || undefined)));
+      return { title: given || reply.title.slice(0, 60), image: reply.image.slice(0, 500) };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 const NEXT_SYSTEM = `You are a veteran manga editor. A page of a manga has just been finished. Propose three different ways the next page could go, for the author to pick from.
 
 Return only a JSON object, no markdown fence: {"next": [string, string, string]}

@@ -1,6 +1,6 @@
 "use client";
 
-import { toSrt, zip } from "../export";
+import { jpegInfo, pdf, toSrt, zip } from "../export";
 import type { Cue } from "../subtitles";
 import { downloadUrl } from "./api";
 import type { PanelBox } from "./panels";
@@ -129,4 +129,37 @@ export async function exportEverything(scene: Scene, onProgress?: (progress: num
   if (scene.cues?.length) files.push({ name: "subtitles.srt", data: new TextEncoder().encode(toSrt(scene.cues)) });
   files.push({ name: "story.json", data: new TextEncoder().encode(JSON.stringify(scene.story, null, 2)) });
   return { blob: new Blob(zip(files) as BlobPart[], { type: "application/zip" }), missed };
+}
+
+/** A picture as JPEG bytes with its size, as a PDF takes it. One that is already a JPEG is used untouched. */
+async function asJpeg(blob: Blob) {
+  const data = new Uint8Array(await blob.arrayBuffer());
+  const info = jpegInfo(data);
+  if (info) return { data, ...info };
+  const bitmap = await createImageBitmap(blob);
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const jpeg = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 })).arrayBuffer());
+  return { data: jpeg, width: canvas.width, height: canvas.height, components: 3 };
+}
+
+/** A whole manga as one PDF: the pictures in order, cover first, one to a page at full quality. */
+export async function mangaPdf(urls: string[], title: string, onProgress?: (progress: number) => void) {
+  const images = [];
+  for (const [index, url] of urls.entries()) {
+    images.push(await asJpeg(await fetchBlob(url, `page-${index + 1}.jpg`)));
+    onProgress?.((index + 1) / urls.length);
+  }
+  return new Blob(pdf(images, title) as BlobPart[], { type: "application/pdf" });
+}
+
+/** Every film of a story in one zip, named in page order. */
+export async function filmsZip(films: { name: string; url: string }[], onProgress?: (progress: number) => void) {
+  const files = [];
+  for (const [index, film] of films.entries()) {
+    files.push({ name: film.name, data: new Uint8Array(await (await fetchBlob(film.url, film.name)).arrayBuffer()) });
+    onProgress?.((index + 1) / films.length);
+  }
+  return new Blob(zip(files) as BlobPart[], { type: "application/zip" });
 }
