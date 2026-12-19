@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpen, ChevronLeft, ChevronRight, Download, ImagePlus, Play, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   animateStory,
@@ -18,14 +18,20 @@ import {
   waitingFilmCost,
 } from "@/lib/client/actions";
 import { ask } from "@/lib/client/confirm";
-import { filmsZip, mangaPdf } from "@/lib/client/export";
-import { saveAs } from "@/lib/client/subtitles";
+import { filmsZip, joinFilms, mangaPdf } from "@/lib/client/export";
+import { BurnUnsupported, saveAs } from "@/lib/client/subtitles";
 import { currentVersion, openProject } from "@/lib/client/store";
 import { Elapsed } from "./Elapsed";
 import { DEFAULT_FILM_OPTIONS, draftOptions, filmModel, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
 import type { Project } from "@/lib/types";
 
 const drawnPage = (project: Project) => [...project.versions].reverse().find((v) => v.url)?.url;
+
+/** A still to stand for a page's film: its first keyframe. */
+function posterOf(project: Project) {
+  const version = currentVersion(project);
+  return (version && project.films[version.id])?.keyframes[0]?.url;
+}
 
 /** The take of a page's film that is being shown, if it has one. */
 function filmOf(project: Project) {
@@ -66,8 +72,8 @@ const rowLabel = "w-[4.75rem] shrink-0 pt-1.5 text-[11px] uppercase tracking-[0.
 export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; current: string; beats?: string[] }) {
   const [view, setView] = useState<"read" | "watch" | null>(null);
   const [covering, setCovering] = useState(false);
-  const [saving, setSaving] = useState<{ what: "manga" | "films"; progress: number } | null>(null);
-  const [saveError, setSaveError] = useState(false);
+  const [saving, setSaving] = useState<{ what: "manga" | "films" | "film"; progress: number } | null>(null);
+  const [saveError, setSaveError] = useState<boolean | string>(false);
   const total = Math.max(pages.length, beats.length);
   const drawn = pages.filter(drawnPage);
   const films = pages.filter(filmOf);
@@ -97,7 +103,7 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
   }, [hostId, cover?.status, cover?.requestId]);
   const title = cover?.title || pages[0]?.script?.title || "Story";
   const locked = pages.some((p) => p.example);
-  const save = async (what: "manga" | "films") => {
+  const save = async (what: "manga" | "films" | "film") => {
     setSaving({ what, progress: 0 });
     setSaveError(false);
     try {
@@ -105,15 +111,23 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
       const blob =
         what === "manga"
           ? await mangaPdf([...(cover?.url ? [cover.url] : []), ...drawn.map((p) => drawnPage(p)!)], title, onProgress)
-          : await filmsZip(
+          : what === "film"
+            ? await joinFilms(films.map((p) => filmOf(p)!), onProgress)
+            : await filmsZip(
               films.map((p) => ({ name: `page-${p.series?.page}-${slug(p.script?.title ?? "film")}.mp4`, url: filmOf(p)! })),
               onProgress,
             );
       const url = URL.createObjectURL(blob);
-      saveAs(url, `${slug(title)}${what === "manga" ? ".pdf" : "-films.zip"}`);
+      saveAs(url, `${slug(title)}${what === "manga" ? ".pdf" : what === "film" ? ".mp4" : "-films.zip"}`);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setSaveError(true);
+    } catch (error) {
+      setSaveError(
+        error instanceof BurnUnsupported
+          ? "This browser cannot join films. Download them as a zip instead."
+          : error instanceof Error && error.message
+            ? `That could not be made: ${error.message}`
+            : true,
+      );
     } finally {
       setSaving(null);
     }
@@ -386,6 +400,18 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
                   <button
                     type="button"
                     disabled={!!saving}
+                    title={`The whole story as one video: ${films.length === 1 ? "its film" : `its ${films.length} films joined in page order`}, with sound. Made in this browser, which takes a few minutes: keep the tab open and in front.`}
+                    onClick={() => void save("film")}
+                    className={pill}
+                  >
+                    <Download className="size-3.5" />
+                    {saving?.what === "film" ? `Joining the films ${Math.round(saving.progress * 100)}%` : "Whole film · MP4"}
+                  </button>
+                )}
+                {films.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={!!saving}
                     title="Every film of the story in one zip, named in page order"
                     onClick={() => void save("films")}
                     className={pill}
@@ -395,7 +421,11 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
                   </button>
                 )}
                 {!cover?.url && <span className="text-fog">No cover yet, so the PDF starts on page 1.</span>}
-                {saveError && <span className="text-orange-300">A file is no longer available. Results are kept for 30 days.</span>}
+                {saveError && (
+                  <span className="text-orange-300">
+                    {typeof saveError === "string" ? saveError : "That could not be made. A file may no longer be available: results are kept for 30 days."}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -491,6 +521,16 @@ function StoryView({
   onClose: () => void;
 }) {
   const [at, setAt] = useState(0);
+  const video = useRef<HTMLVideoElement>(null);
+  const [stalled, setStalled] = useState(false);
+  // One player for the whole story: when the film changes it is started by hand, which a
+  // browser allows more readily than a new player starting itself.
+  useEffect(() => {
+    const player = video.current;
+    if (mode !== "watch" || !player) return;
+    setStalled(false);
+    player.play().catch(() => setStalled(true));
+  }, [at, mode]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -537,16 +577,32 @@ function StoryView({
         </ol>
       ) : (
         <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center gap-3">
-          {/* Each page has its own film. They play back to back, and the next starts when one ends. */}
-          <video
-            key={page.id}
-            src={filmOf(page)}
-            autoPlay
-            controls
-            playsInline
-            onEnded={() => at < pages.length - 1 && setAt(at + 1)}
-            className="max-h-[78dvh] w-full rounded-lg bg-black"
-          />
+          {/*
+            Each page has its own film, and they play back to back in one player. The player is
+            told to play the next film itself when one ends; if the browser will not start it
+            unasked, a button does.
+          */}
+          <div className="relative">
+            <video
+              ref={video}
+              src={filmOf(page)}
+              autoPlay
+              controls
+              playsInline
+              onPlay={() => setStalled(false)}
+              onEnded={() => at < pages.length - 1 && setAt(at + 1)}
+              className="max-h-[70dvh] w-full rounded-lg bg-black"
+            />
+            {stalled && (
+              <button
+                type="button"
+                onClick={() => void video.current?.play()}
+                className="absolute inset-0 m-auto flex h-fit w-fit items-center gap-2 rounded-full bg-seal px-5 py-3 font-semibold text-ink"
+              >
+                <Play className="size-4" fill="currentColor" /> Play page {page.series?.page}
+              </button>
+            )}
+          </div>
           <div className="flex items-center justify-between gap-3 text-sm">
             <button
               type="button"
@@ -559,9 +615,9 @@ function StoryView({
             </button>
             <p className="min-w-0 truncate text-fog">
               <span className="text-paper">
-                Page {page.series?.page} of {pages.at(-1)?.series?.page}
+                Film {at + 1} of {pages.length}
               </span>{" "}
-              · {page.script?.title}
+              · Page {page.series?.page} · {page.script?.title}
             </p>
             <button
               type="button"
@@ -573,6 +629,35 @@ function StoryView({
               <ChevronRight className="size-4" />
             </button>
           </div>
+          {/* Every film of the story, so it is plain that all of them are here and which one is playing. */}
+          <ol aria-label="Films of the story" className="flex justify-center gap-2 overflow-x-auto pb-1">
+            {pages.map((p, index) => (
+              <li key={p.id} className="w-28 shrink-0">
+                <button
+                  type="button"
+                  aria-current={index === at ? "true" : undefined}
+                  aria-label={`Play page ${p.series?.page}: ${p.script?.title ?? ""}`}
+                  onClick={() => setAt(index)}
+                  className={`block w-full text-left transition ${index === at ? "" : "opacity-60 hover:opacity-100"}`}
+                >
+                  <span
+                    className={`relative block aspect-video overflow-hidden rounded outline-2 outline-offset-2 ${
+                      index === at ? "outline-seal" : "outline-transparent"
+                    } bg-coal`}
+                  >
+                    {posterOf(p) && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={posterOf(p)} alt="" className="size-full object-cover" loading="lazy" />
+                    )}
+                    {index < at && <span className="absolute inset-0 bg-ink/50" />}
+                  </span>
+                  <span className="mt-1 block truncate text-xs text-paper/90">
+                    {index + 1}. {p.script?.title}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </div>,

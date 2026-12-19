@@ -163,3 +163,78 @@ export async function filmsZip(films: { name: string; url: string }[], onProgres
   }
   return new Blob(zip(files) as BlobPart[], { type: "application/zip" });
 }
+
+/**
+ * Joins a story's films into one, in order. It runs in the browser: each film is decoded and
+ * every frame and stretch of sound is encoded again into a single H.264 file with its time
+ * moved along by the films before it. A film of another size is fitted to the first one's.
+ * Nothing is uploaded.
+ */
+export async function joinFilms(urls: string[], onProgress?: (progress: number) => void) {
+  if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") throw new BurnUnsupported();
+  const { ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, Input, Mp4OutputFormat, Output, Quality, VideoSampleSink, VideoSampleSource } =
+    await import("mediabunny");
+  // Fetching takes a small part of the time; the rest of the bar follows the encoding.
+  const parts = [];
+  for (const [index, url] of urls.entries()) {
+    const input = new Input({ source: new BlobSource(await fetchBlob(url, `film-${index + 1}.mp4`)), formats: ALL_FORMATS });
+    const picture = await input.getPrimaryVideoTrack();
+    if (!picture || !(await picture.canDecode())) throw new BurnUnsupported();
+    const sound = await input.getPrimaryAudioTrack();
+    parts.push({ picture, sound: sound && (await sound.canDecode()) ? sound : null, length: await input.computeDuration() });
+    onProgress?.(((index + 1) / urls.length) * 0.1);
+  }
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  // About twice what the film models deliver, so the second encode costs no visible detail.
+  const video = new VideoSampleSource({ codec: "avc", quality: new Quality("high") });
+  output.addVideoTrack(video);
+  // The film models write sound at 32 kHz, which browsers will not encode as AAC, so it is
+  // brought to 48 kHz stereo on the way through. That also evens out films that differ.
+  const audio = parts.some((part) => part.sound)
+    ? new AudioSampleSource({ codec: "aac", quality: new Quality("high"), transform: { sampleRate: 48000, numberOfChannels: 2 } })
+    : null;
+  if (audio) output.addAudioTrack(audio);
+  await output.start();
+  const { displayWidth: width, displayHeight: height } = parts[0].picture;
+  let offset = 0;
+  // Set when either the picture or the sound fails, so the other stops instead of running on.
+  let failed = false;
+  try {
+    for (const part of parts) {
+      const start = offset;
+      const pictures = (async () => {
+        for await (const sample of new VideoSampleSink(part.picture).samples()) {
+          if (failed) return sample.close();
+          const fitted = sample.displayWidth === width && sample.displayHeight === height ? sample : await sample.transform({ width, height, fit: "contain" });
+          if (fitted !== sample) sample.close();
+          fitted.setTimestamp(start + Math.max(0, fitted.timestamp));
+          await video.add(fitted);
+          onProgress?.(0.1 + 0.9 * Math.min(1, fitted.timestamp / total));
+          fitted.close();
+        }
+      })();
+      const sounds = (async () => {
+        if (!audio || !part.sound) return;
+        for await (const sample of new AudioSampleSink(part.sound).samples()) {
+          if (failed) return sample.close();
+          sample.setTimestamp(start + Math.max(0, sample.timestamp));
+          await audio.add(sample);
+          sample.close();
+        }
+      })();
+      const done = await Promise.allSettled([pictures, sounds]);
+      const broken = done.find((result) => result.status === "rejected");
+      if (broken) throw (broken as PromiseRejectedResult).reason;
+      offset += part.length;
+    }
+  } catch (error) {
+    failed = true;
+    await output.cancel().catch(() => undefined);
+    throw error;
+  }
+  await output.finalize();
+  if (!target.buffer) throw new Error("The film could not be written.");
+  return new Blob([target.buffer], { type: "video/mp4" });
+}
