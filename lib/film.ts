@@ -21,14 +21,30 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 
 /**
  * Models that render a whole multi-shot film from keyframes. The first resolution is the
- * default. `gems` is the price per second at each resolution, measured on 2026-12-18 from
- * what Mage charged (Seedance at 720p is assumed equal to Cherry 2 Pro, as it is at 1080p).
+ * default. `gems` is the price per second at each resolution, measured from what Mage charged
+ * (Seedance 2.5 at 720p is assumed equal to Cherry 2 Pro, as it is at 1080p).
+ *
+ * Muse Video 2 is the default since 2026-12-19. On the same keyframes and shot plan it moved
+ * the most of five models, voiced every line, and cost 1,800 gems for 15 s against 5,198 for
+ * Cherry 2 Pro at 720p (bakeoff/out/film-screen). It leads both video arenas. It renders 720p only.
  */
 export const FILM_MODELS = [
   {
+    id: "muse-video-2",
+    /** Typical minutes to render 15 seconds, as measured in the bake-offs. */
+    minutes: 2,
+    label: "Muse Video 2",
+    hint: "Most lifelike motion, 720p",
+    architecture: "muse_video",
+    resolutions: ["720p"],
+    durations: range(4, 30),
+    gems: { "720p": 120 } as Record<string, number>,
+  },
+  {
     id: "cherry-2-pro",
+    minutes: 5,
     label: "Cherry 2 Pro",
-    hint: "Best quality",
+    hint: "1080p, about seven times the cost",
     architecture: "cherry",
     resolutions: ["1080p", "720p"],
     durations: [4, 5, 8, 10, 15, 20, 25, 30],
@@ -36,6 +52,7 @@ export const FILM_MODELS = [
   },
   {
     id: "magi-2",
+    minutes: 4,
     label: "Magi 2",
     hint: "1080p at about a seventh of the cost",
     architecture: "magi",
@@ -45,6 +62,7 @@ export const FILM_MODELS = [
   },
   {
     id: "cherry-2",
+    minutes: 2,
     label: "Cherry 2",
     hint: "Faster, 720p",
     architecture: "cherry",
@@ -54,6 +72,7 @@ export const FILM_MODELS = [
   },
   {
     id: "seedance-2.5",
+    minutes: 5,
     label: "Seedance 2.5",
     hint: "Same generation as Cherry 2 Pro, stricter content filter",
     architecture: "seedance",
@@ -65,6 +84,7 @@ export const FILM_MODELS = [
 
 /** The Mage `model_id` for each film model. */
 export const FILM_MODEL_IDS: Record<string, string> = {
+  "muse-video-2": "muse-video-2.0",
   "cherry-2-pro": "cherry-2-pro",
   "magi-2": "magi-2.0",
   "cherry-2": "cherry-2",
@@ -77,7 +97,7 @@ export const FilmOptionsSchema = z
   .object({
     format: z.enum(["16:9", "9:16"]),
     language: z.enum(["en", "ja", "ko", "es", "fr"]),
-    model: z.enum(["cherry-2-pro", "magi-2", "cherry-2", "seedance-2.5"]),
+    model: z.enum(["muse-video-2", "cherry-2-pro", "magi-2", "cherry-2", "seedance-2.5"]),
     resolution: z.string().max(8),
     takes: z.union([z.literal(1), z.literal(2)]).default(1),
     /**
@@ -92,14 +112,15 @@ export type FilmOptions = z.infer<typeof FilmOptionsSchema>;
 export const DEFAULT_FILM_OPTIONS: FilmOptions = {
   format: "16:9",
   language: "en",
-  model: "cherry-2-pro",
-  resolution: "1080p",
+  model: "muse-video-2",
+  resolution: "720p",
   takes: 1,
 };
 
 /**
- * The cheap pass before the final render: Cherry 2 at 480p. It is the same model family as
- * the default final, about an eighth of its price, and the fastest to come back.
+ * The cheap pass before the final render: Cherry 2 at 480p, the fastest to come back. It is
+ * only offered when it costs well under the final (see `draftSaves`): a Muse Video 2 final
+ * costs about what this draft does, so there it would only add a step.
  */
 export const DRAFT = { model: "cherry-2", resolution: "480p" } as const;
 export const draftOptions = (options: FilmOptions): FilmOptions => ({ ...options, ...DRAFT, takes: 1 });
@@ -223,6 +244,16 @@ export function estimateFilm(options: FilmOptions, shots: number, keyframesToPai
   const seconds = filmSeconds(shots, options.model);
   const rate = filmModel(options.model).gems[options.resolution] ?? 0;
   return keyframesToPaint * GEMS.keyframe + seconds * rate * options.takes;
+}
+
+/** "about 2 minutes": how long the render step usually takes with these settings. */
+export const renderWait = (options: FilmOptions) =>
+  isDraft(options) ? "usually a minute or two" : `about ${filmModel(options.model).minutes} minutes`;
+
+/** Whether a draft is worth offering: under half the price of rendering the final itself. */
+export function draftSaves(options: FilmOptions, shots: number) {
+  if (isDraft(options)) return false;
+  return estimateFilm(draftOptions(options), shots, 0) < estimateFilm({ ...options, takes: 1 }, shots, 0) / 2;
 }
 
 /** "13,200" for prices, rounded to the nearest hundred above a thousand so estimates read as estimates. */

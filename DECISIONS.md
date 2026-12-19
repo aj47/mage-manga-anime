@@ -388,3 +388,27 @@ All three made the grin, the line and the lantern. GPT Image 2.6 made the scarf 
 
 **Not proven.** One page, one run per setting. Colour changes on a mostly black-and-white page were Nano's weakest result, so a note asking for a colour may need saying twice.
 
+## 2026-12-19, films move to Muse Video 2
+
+**Why look again.** Cherry 2 Pro was chosen against Seedance 2.5, Magi 2 and Cherry 2 in one multi-shot bake-off. The models that lead the public boards were never run that way. On 16 December Arena (formerly LMArena) had Meta's Muse Video 2 first for image-to-video (1,580, 72 ahead of Gemini Omni 1.2 Flash) and text-to-video. Artificial Analysis had HappyWan, PixVerse V7 and Muse Video 2 level at the top of image-to-video with audio, and Muse Video 2 first for text-to-video. Gemini Omni is not on Mage. HappyWan and PixVerse had only been tried as one shot from a first frame, the setup that loses audio across cuts, though they also take reference images.
+
+**The 720p screen.** The same five keyframes and the same shot-plan prompt as the Cherry 2 Pro 720p film, rendered by four more models in reference mode: 15 seconds, 16:9, with sound. 11,343 gems. Outputs, contact sheets, transcripts and the script are in `bakeoff/out/film-screen`.
+
+| Model | Gems | Render | Lines heard | Motion | Seen in the frames |
+| --- | --- | --- | --- | --- | --- |
+| Cherry 2 Pro (existing) | 5,198 | 233s | 4 of 4 | 10.4 | Follows the plan, shot 1 mostly a camera push, the last shot holds about 3 seconds |
+| Muse Video 2 | 1,800 | 107s | 4 of 4 | 23.7 | The most action: the spirit lunges, the jump from several angles, added in-betweens. Her sneakers became striped socks in one close-up |
+| PixVerse V7 | 1,600 | 214s | 4 of 4 | 16.7 | Closest to the plan with more energy than Cherry |
+| HappyWan | 2,250 | 491s | 4 of 4, plus "Yes!" | 5.4 | Faithful and calm, long holds |
+| Seedance 2.6 | 5,693 | 319s | 4 of 4, plus ad-libs | 6.8 | Close to Cherry in look and pacing |
+
+Motion is the median change between frames, eight a second; it cannot tell animation from jitter. Lines were checked on a Parakeet transcript.
+
+**Decision: Muse Video 2 at 720p is the default film model.** AJ watched the films side by side and chose it. It costs 120 gems a second, about a seventh of Cherry 2 Pro at 1080p, and came back in under two minutes. Cherry 2 Pro, Seedance 2.5, Magi 2 and Cherry 2 stay in the picker, and films already made keep their settings.
+
+**Drafts.** A Cherry 2 480p draft costs about what a Muse final does, so a draft is now offered only when it is under half the final's render price: for Cherry 2 Pro and Seedance finals, not for Muse. Wait times in the interface now come from each model's measured render time.
+
+**Checked in the app.** One single-shot film through `/api/video` on Muse Video 2: 4 seconds at 1280x720 with sound, the planned line spoken word for word, 480 gems.
+
+**Not proven.** One scene, an action chase, which favours a model that moves a lot. A quiet dialogue scene, acting and lip sync have not been compared. Muse renders 720p only. Its content filter is Meta's and is strict; a refused film is refunded.
+

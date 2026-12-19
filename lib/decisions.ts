@@ -179,7 +179,7 @@ export const chapters: Chapter[] = [
       },
       {
         id: "cherry-pro",
-        title: "Cherry 2 Pro at 1080p is the default final",
+        title: "Cherry 2 Pro at 1080p was the first default final",
         date: "18 Dec",
         why: "Animating from keyframes, Cherry 2 Pro gave a clean cel look, in-between shots, lip movement and all four lines. Seedance 2.5 was near-identical at the same price. Cherry 2 and Magi 2 kept the same structure for far less, so they became the draft model and a picker option rather than the default.",
         facts: [
@@ -194,6 +194,24 @@ export const chapters: Chapter[] = [
           { src: m("multi-seedance-2.5-15s-1080p.mp4"), caption: "Seedance 2.5 1080p" },
           { src: m("multi-cherry-2-15s-720p.mp4"), caption: "Cherry 2 720p" },
           { src: m("multi-magi-2-15s-1080p.mp4"), caption: "Magi 2 1080p (in the picker)" },
+        ],
+      },
+      {
+        id: "muse",
+        title: "Muse Video 2 is the default film model",
+        date: "19 Dec",
+        why: "The public video arenas put Meta's Muse Video 2 at or near the top, and our bake-off had never tried it, nor HappyWan or PixVerse V7 as whole films. Four models rendered the same keyframes and shot plan as the Cherry 2 Pro film. Every one voiced all four lines; Muse moved the most, came back in under two minutes, and cost about a third as much. AJ watched them side by side and chose Muse.",
+        facts: [
+          "Muse Video 2 720p: 1,800 gems for 15 s",
+          "Cherry 2 Pro: 5,198 at 720p, 12,803 at 1080p",
+          "Arena image-to-video #1: 1,580",
+          "Motion: Muse 23.7, Cherry 10.4",
+        ],
+        open: "One action scene. Acting and lip sync on a quiet scene are untested, and Muse renders 720p only.",
+        media: [
+          { src: m("film-screen.mp4"), caption: "Same keyframes and shot plan, five models, 720p", wide: true },
+          { src: m("muse-video-2.mp4"), caption: "Muse Video 2 (unmute for voices)" },
+          { src: m("multi-cherry-2-pro-15s-1080p.mp4"), caption: "Cherry 2 Pro, the previous default" },
         ],
       },
       {
@@ -360,8 +378,8 @@ export const chapters: Chapter[] = [
         id: "draft",
         title: "A cheap draft before the final",
         date: "18 Dec",
-        why: "Paying for a retake of a film that finished but is wrong was the most common complaint in competitor reviews. A draft is Cherry 2 at 480p, the same family as the final and the fastest in the bake-off. It checks staging, cut order and dialogue; the interface says it does not predict the final's motion.",
-        facts: ["Draft: about 1,600 gems for 15 s", "Final: about 12,800 gems"],
+        why: "Paying for a retake of a film that finished but is wrong was the most common complaint in competitor reviews. A draft is Cherry 2 at 480p, the same family as the final and the fastest in the bake-off. It checks staging, cut order and dialogue; the interface says it does not predict the final's motion. Since Muse Video 2 became the default, a final costs about what a draft does, so the draft is offered only when it is under half the final's price.",
+        facts: ["Draft: about 1,600 gems for 15 s", "Cherry 2 Pro final: about 12,800", "Muse final: about 1,800"],
         open: "No draft and final have been rendered from the same plan to measure how well one predicts the other.",
       },
       {

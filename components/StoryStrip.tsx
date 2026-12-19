@@ -22,7 +22,7 @@ import { filmsZip, joinFilms, mangaPdf } from "@/lib/client/export";
 import { BurnUnsupported, saveAs } from "@/lib/client/subtitles";
 import { currentVersion, openProject } from "@/lib/client/store";
 import { Elapsed } from "./Elapsed";
-import { DEFAULT_FILM_OPTIONS, draftOptions, filmModel, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
+import { DEFAULT_FILM_OPTIONS, draftOptions, draftSaves, filmModel, renderWait, FORMATS, GEMS, gems, isDraft, LANGUAGES } from "@/lib/film";
 import type { Project } from "@/lib/types";
 
 const drawnPage = (project: Project) => [...project.versions].reverse().find((v) => v.url)?.url;
@@ -96,7 +96,7 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
     return film && (film.status === "pending" || film.repaint) ? [{ page: p.series?.page ?? 0, film }] : [];
   });
   const started = Math.min(...filming.map((f) => f.film.createdAt));
-  const drafts = isDraft(options) ? [] : pagesToAnimate(pages, true);
+  const drafts = draftSaves(options, 5) ? pagesToAnimate(pages, true) : [];
   const found = storyCover(pages);
   const cover = found?.cover;
   const hostId = found?.host.id;
@@ -139,9 +139,10 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
     const list = draft ? drafts : final;
     const used = draft ? draftOptions(options) : options;
     const count = `${list.length} page${list.length === 1 ? "" : "s"}`;
-    // Measured on single films: about a minute of keyframes and shot planning, then about five
-    // minutes to render 15 seconds at 1080p, or about two for a 480p draft.
-    const [low, high] = draft ? [3, 5] : [5, 9];
+    // Measured on single films: about a minute of keyframes and shot planning, then the
+    // model's own render time (about two minutes for Muse Video 2 or a draft, five for Cherry 2 Pro).
+    const minutes = draft ? 2 : filmModel(options.model).minutes;
+    const [low, high] = [minutes + 1, Math.ceil(minutes * 1.8) + 1];
     const rounds = Math.ceil(list.length / STORY_PAGES_AT_ONCE);
     const go = await ask({
       title: `${draft ? "Draft" : "Animate"} ${count}?`,
@@ -337,7 +338,7 @@ export function StoryStrip({ pages, current, beats = [] }: { pages: Project[]; c
                       for a look before the render: {held.map((p) => `page ${p.series?.page}`).join(", ")}.
                     </p>
                     <p className="mt-2">
-                      Each is rendered as planned, at the same time, about 5 minutes at 1080p. To change a shot first, open
+                      Each is rendered as planned, at the same time, {renderWait(options)}. To change a shot first, open
                       that page instead.
                     </p>
                   </>

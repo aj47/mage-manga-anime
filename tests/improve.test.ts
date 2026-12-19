@@ -5,7 +5,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Workspace } from "../components/Workspace";
 import {
-  DEFAULT_FILM_OPTIONS as options,
+  DEFAULT_FILM_OPTIONS,
+  draftSaves,
+  renderWait,
   FilmOptionsSchema,
   draftOptions,
   estimateFilm,
@@ -18,6 +20,20 @@ import {
 } from "../lib/film";
 import { animate, approveShots, drawKey, drawPage, openExample, remixExample } from "../lib/client/actions";
 import { addProject, getProject } from "../lib/client/store";
+
+// Drafts are tested against a Cherry 2 Pro final, the setting where a draft saves money.
+const options = { ...DEFAULT_FILM_OPTIONS, model: "cherry-2-pro" as const, resolution: "1080p" };
+
+test("films default to Muse Video 2 at 720p, and a draft is only offered where it saves money", () => {
+  assert.deepEqual([DEFAULT_FILM_OPTIONS.model, DEFAULT_FILM_OPTIONS.resolution], ["muse-video-2", "720p"]);
+  assert(FilmOptionsSchema.safeParse(DEFAULT_FILM_OPTIONS).success);
+  // A 15-second Muse final is about 1,800 gems, a Cherry 2 480p draft about 1,600: no draft.
+  assert.equal(draftSaves(DEFAULT_FILM_OPTIONS, 5), false);
+  assert.equal(draftSaves(options, 5), true);
+  assert.equal(draftSaves(draftOptions(options), 5), false);
+  assert.equal(renderWait(DEFAULT_FILM_OPTIONS), "about 2 minutes");
+  assert.equal(renderWait(options), "about 5 minutes");
+});
 import { exampleProject, exampleRebuilt, hasExample } from "../lib/examples";
 import { GALLERY } from "../lib/gallery";
 import { planFromScript, renderPlan } from "../lib/prompts";

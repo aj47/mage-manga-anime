@@ -19,6 +19,8 @@ import {
   filmModel,
   gems,
   draftOptions,
+  draftSaves,
+  renderWait,
   isDraft,
   type FilmOptions,
 } from "@/lib/film";
@@ -109,8 +111,8 @@ export function FilmScreen({
   const shape = vertical ? "mx-auto aspect-[9/16] max-h-[70dvh]" : "aspect-video w-full";
   const model = filmModel(options.model);
   const cost = estimateFilm(options, shots, needed);
-  // A draft is offered unless the chosen settings already are the draft tier.
-  const draftCost = isDraft(options) ? 0 : estimateFilm(draftOptions(options), shots, needed);
+  // A draft is offered only when it costs well under the final (not for a Muse Video 2 final).
+  const draftCost = draftSaves(options, shots) ? estimateFilm(draftOptions(options), shots, needed) : 0;
   const showingDraft = !!film && isDraft(film.options) && !isDraft(options);
   const rendering = pending && !!film?.takes.length && !!film.plan && frames.every((frame) => frame.url);
   const retryCost = film
@@ -244,7 +246,7 @@ export function FilmScreen({
           </Animatic>
           <p className="mt-2 text-sm text-fog">
             These are the shots as planned, held as stills while the film renders
-            {isDraft(film.options) ? ", usually a minute or two" : ", about five minutes at 1080p"}. You can leave this
+            , {renderWait(film.options)}. You can leave this
             tab; the title changes when it is ready.
             {!!film.plan?.concerns?.length &&
               ` The director flagged ${film.plan.concerns.length} shot${film.plan.concerns.length === 1 ? "" : "s"} before rendering; they are listed under Edit shots.`}
@@ -577,7 +579,7 @@ function Progress({ film, painted }: { film: Film; painted: number }) {
       </p>
       <p className="mx-auto mt-3 max-w-sm text-sm text-paper/80">
         {rendering
-          ? "The long step, about five minutes at 1080p. You can leave this tab; the title changes when it is ready."
+          ? `The long step, ${renderWait(film.options)}. You can leave this tab; the title changes when it is ready.`
           : painting
             ? "Each panel is redrawn as a clean anime frame for the animators."
             : "The director studies your page and every frame, and plans how each shot moves."}

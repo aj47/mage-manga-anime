@@ -6,6 +6,7 @@ import { approveShots, editPlan, redoKeyframe, restoreFilm, recoverRepaint } fro
 import {
   GEMS,
   draftOptions,
+  draftSaves,
   estimateFilm,
   fitLines,
   gems,
@@ -393,7 +394,7 @@ export function ShotsReview({
             <span className="text-sm text-fog">
               {painting ? "Painting the new frame" : `About ${gems(estimateFilm(film.options, plan.shots.length, 0))} gems`}
             </span>
-            {!isDraft(film.options) && (
+            {draftSaves(film.options, plan.shots.length) && (
               <button
                 type="button"
                 disabled={painting || preview}

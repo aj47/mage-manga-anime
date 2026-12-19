@@ -442,7 +442,7 @@ test("a whole story is animated in one go: every drawn page without a film, each
   assert.ok(videos.every((v) => v.model === draftOptions(DEFAULT_FILM_OPTIONS).model && v.resolution === "480p"));
   assert.ok(most <= 3);
   for (const id of ["a1", "a2"]) assert.equal(getProject(id)!.films.v.takes[0]?.status, "ready");
-  assert.equal(getProject("a3")!.films.v.options.resolution, "1080p");
+  assert.equal(getProject("a3")!.films.v.options.resolution, DEFAULT_FILM_OPTIONS.resolution);
   assert.equal(getProject("a5")!.films.v, undefined);
 
   // Films that stopped on their shot review are sent to render together, at the price of the render alone.

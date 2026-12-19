@@ -18,7 +18,7 @@ Mage already has two tools that turn a prompt into a film. [Story Studio](https:
 
 - **The manga page is the source and the player.** The film is made from a page you can read and edit, and a panel is a control: tap it and the film jumps to its shot.
 - **One generation, not a clip per scene.** Every shot renders in a single multi-shot take, so voices, score and character designs carry across cuts and nothing is stitched.
-- **The expensive step is last and previewed.** The plan is a timed set of stills with the lines on them, free to play and edit, before a draft at about 1,600 gems and a final at about 12,800.
+- **The expensive step is last and previewed.** The plan is a timed set of stills with the lines on them, free to play and edit, before a final on Muse Video 2 at about 1,800 gems, or a draft and a 1080p final on Cherry 2 Pro at about 12,800.
 - **The check is against the script.** A finished take is transcribed and compared line by line with what the plan asked for, and sampled frames are reviewed per shot, with a way back to the shot that failed.
 
 ## How it works
@@ -41,9 +41,9 @@ idea ──► director (LLM) ──► script: cast, 4 to 6 panels, dialogue, m
               every spoken line is given the time it takes to say
               review on request or if direction is uncertain, correct an individual frame
                                │
-              optional: Cherry 2 at 480p ──► a draft of the same shots
+              optional, before a Cherry 2 Pro final: Cherry 2 at 480p ──► a draft
                                ▼
-        Cherry 2 Pro, keyframes as references ──► one anime film with voices and sound
+        Muse Video 2, keyframes as references ──► one anime film with voices and sound
                                │
                                ▼
         match observed cuts, sample each shot and check English dialogue when enabled
