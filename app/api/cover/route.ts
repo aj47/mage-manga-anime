@@ -43,7 +43,7 @@ export const POST = handler(
         ...(attached.length ? { image: attached[0], additional_images: attached.slice(1) } : {}),
       },
       operation,
-      styleImage ? GEMS.edit : GEMS.page,
+      styleImage ? GEMS.styled : GEMS.page,
     );
     return { requestId: job.id, title: brief.title };
   },

@@ -514,7 +514,7 @@ function CoverDialog({
             Cancel
           </button>
           <button type="submit" className="rounded-full bg-seal px-4 py-2 text-sm font-semibold text-ink transition hover:brightness-110">
-            Draw the cover · ~{custom ? GEMS.edit : GEMS.page} gems
+            Draw the cover · ~{custom ? GEMS.styled : GEMS.page} gems
           </button>
         </div>
       </form>

@@ -135,14 +135,19 @@ export const chapters: Chapter[] = [
       },
       {
         id: "edit-model",
-        title: "Refining is an image edit by the same model",
-        date: "18 Dec",
-        why: "Asked to change one panel's expression and line, GPT Image 2.6 changed exactly that and left the rest pixel-close. Nano Banana 3 made the change for less but re-rendered the whole page with harsher contrast, so a page would degrade over a few rounds of edits. Redraw stays a separate action for a fresh take.",
-        facts: ["GPT Image 2.6 edit: 180 gems, 44 s", "Nano Banana 3 edit: 76 gems, 44 s"],
+        title: "Edits are made by Nano Banana 3 on an exact 2:3 canvas",
+        date: "19 Dec",
+        why: "The first test favoured GPT Image 2.6, but it had asked Nano Banana for a 2:3 canvas the page didn't match, which forced it to recompose the whole page. Retested fairly, with three edits chained on one page, Nano Banana left untouched panels near-identical while GPT Image 2.6 redrew them and lightened the page on every pass. The server now pads a page to exact 2:3 before its first edit. Redraw stays a separate action for a fresh take.",
+        facts: [
+          "Untouched panels after 3 edits: Nano SSIM 0.99, GPT 0.37 to 0.41",
+          "GPT lightened the page by 8 to 10 levels",
+          "Nano edit: 76 gems, about 30 s; GPT: 180 gems",
+          "Checked in the app: 0.994 to 0.995",
+        ],
+        open: "One page and one run per setting. Nano made the blue scarf a muted purple-blue, so colour notes on a black-and-white page are its weakest case.",
         media: [
-          { src: m("page-gpt.jpg"), caption: "Before", tall: true },
-          { src: m("edit-gpt.jpg"), caption: "Edited by GPT Image 2.6: one panel changed (chosen)", tall: true },
-          { src: m("edit-nano.jpg"), caption: "Edited by Nano Banana 3: whole page re-rendered", tall: true },
+          { src: m("edit-retest-grid.jpg"), caption: "Three chained edits per model: grin and line, lantern, blue scarf", wide: true },
+          { src: m("edit-retest-closeups.jpg"), caption: "The edited panels after the third edit", wide: true },
         ],
       },
       {

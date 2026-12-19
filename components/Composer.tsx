@@ -120,7 +120,7 @@ export function Composer({
   }
   const sheets = cast.filter(wantsSheet).length;
   const ready = !preview && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
-  const pageGems = style === "custom" ? GEMS.edit : GEMS.page;
+  const pageGems = style === "custom" ? GEMS.styled : GEMS.page;
   // A story drawn in one go also gets a sheet for each character without one: four at most.
   const drawGems = pages * pageGems + (pages > 1 ? 4 - cast.filter(isSaved).length : sheets) * GEMS.sheet;
   // A telling the user split into scenes, chapters or pages asks for that many pages. Otherwise

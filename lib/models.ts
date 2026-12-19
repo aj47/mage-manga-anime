@@ -79,6 +79,20 @@ export function pageModel() {
   return PAGE_MODELS[process.env.PAGE_MODEL ?? ""] ?? PAGE_MODELS["gpt-image-2.6"];
 }
 
+/**
+ * Edits a finished page. Nano Banana 3 at minimal thinking, on a canvas padded to exact 2:3
+ * (lib/edit.ts): over three chained edits it kept untouched panels at SSIM 0.99, where GPT
+ * Image 2.6 redrew them (0.41) and lightened the page by 8 levels, for 76 gems against 180.
+ */
+export function editModel() {
+  return (
+    PAGE_MODELS[process.env.EDIT_MODEL ?? ""] ?? {
+      architecture: "nano_banana_v2",
+      params: { model_id: "nano-banana-v3", aspect_ratio: "2:3", resolution: "2K", thinking_level: "minimal" },
+    }
+  );
+}
+
 /** Draws the anime keyframes. Nano Banana 3 follows the page closely and returns 2.7K frames. */
 export function keyframeModel() {
   return PAGE_MODELS[process.env.KEYFRAME_MODEL ?? ""] ?? PAGE_MODELS["nano-banana-3"];

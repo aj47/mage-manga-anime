@@ -81,7 +81,7 @@ One fixed script (five panels, shonen) run through every candidate. Outputs and 
 | Seedream 5.5 | 42 | 44 | Ignored black and white, repeated one speech bubble |
 | Mango 4 | 42 | 44 | Ignored black and white, one bubble too small to read |
 
-**Edit model: the same GPT Image 2.6.** Asked to change one panel's expression and line, it changed exactly that and left the rest pixel-close (180 gems, 44s). Nano Banana 3 also made the change for 76 gems but re-rendered the whole page with harsher contrast, so edits would degrade over several rounds.
+**Edit model: the same GPT Image 2.6.** Asked to change one panel's expression and line, it changed exactly that and left the rest pixel-close (180 gems, 44s). Nano Banana 3 also made the change for 76 gems but re-rendered the whole page with harsher contrast, so edits would degrade over several rounds. *Superseded on 2026-12-19: this test asked Nano Banana for a 2:3 canvas the page did not match, and the GPT output it was compared with was later overwritten. A fair retest moved edits to Nano Banana 3; see "edits move to Nano Banana" below.*
 
 **Page as one image, confirmed.** The per-panel alternative (character sheet, then five panels with the sheet as reference) kept characters consistent but took 6 calls, 331 gems and about 150 seconds, against 1 call, 161 gems and 60 seconds, and it still needs layout and lettering done in code.
 
@@ -367,3 +367,24 @@ AJ asked how equivalent products handle this, then asked for every suggestion th
 **The whole film is one file.** "Whole film · MP4" in the story panel joins every page's film in order into a single video with sound. It is done in the browser with WebCodecs through Mediabunny: each film is decoded and encoded again into one H.264 file, with every frame's time moved along by the films before it. The film models write sound at 32 kHz, which Chrome will not encode as AAC, so the sound is brought to 48 kHz stereo on the way through. Tried on a real three-page story: 15 + 20 + 15 seconds came out as one 50.2-second 1080p file of 46 MB with all eleven spoken lines in order. It took about six minutes in a window that was in the background, so it is slower than the film is long.
 
 **The story player is one player with every film in view.** "Watch the story" made a new player for each film and relied on it starting itself, and showed only "Page 1 of 3" and two small arrows to say there was more. A report said it only showed the first page; that could not be reproduced, on test films or on the real ones. It is now a single player told to play the next film when one ends, with a button to start it if the browser will not, and a strip under it of every film in the story with the one playing marked.
+
+## 2026-12-19, edits move to Nano Banana
+
+**The first edit test was unfair to Nano Banana.** It sent GPT Image 2.6's page, which is 1664x2432, with `aspect_ratio: "2:3"`. Nano Banana only takes fixed ratios, so it had to build a 1664x2496 canvas and recompose the whole page, which is the "re-rendered with harsher contrast" result. GPT Image 2.6 returns 1664x2432 for "2:3", so its input and output matched by chance. The GPT result in that comparison was also overwritten an hour later by a different edit (the lantern in panel 3).
+
+**Retest.** Three edits chained on the same page, each starting from the previous result: a grin and a new line in panel 2, a red lantern in panel 3, and a deep blue scarf in panel 5. GPT Image 2.6 got its page as drawn. Nano Banana 3 got the same page padded with white to exact 2:3, once at minimal thinking and once at high. Untouched panels were compared with the original by SSIM. Outputs, numbers and the script are in `bakeoff/out/edit-retest`. 996 gems.
+
+| Untouched panels | After edit 1 | After edit 2 | After edit 3 |
+| --- | --- | --- | --- |
+| GPT Image 2.6 | SSIM 0.55 to 0.58, brightness +2 to +3 | 0.44 to 0.50, +4 to +6 | 0.37 to 0.41, +8 to +10 |
+| Nano Banana 3, minimal | 0.99, no change | 0.99 | 0.99, -0.5 |
+| Nano Banana 3, high | 0.99 | 0.99 | 0.99, -0.4 |
+
+All three made the grin, the line and the lantern. GPT Image 2.6 made the scarf clearly blue; both Nano runs made it a muted purple-blue. Nano at minimal took about 30 seconds against 43 to 59, and costs 76 gems against 180.
+
+**Decision: edits use Nano Banana 3 at minimal thinking, on an exact 2:3 canvas.** The drift the first test worried about is real, but it is GPT Image 2.6's: it redraws every panel on every edit and lightens the page, so a page edited three times no longer looks like the one approved. Before an edit the server pads a page that is not exactly 2:3 with white paper (`lib/edit.ts`). Nano's output is exactly 2:3, so later edits go through untouched. The page stays a GPT Image 2.6 drawing. High thinking did no better, so it is not used. An edit now costs 76 gems.
+
+**Checked in the app.** One edit through `/api/page` on the original page: padded on the server, returned at 1664x2496 for 76 gems, the line and grin changed, and the three untouched panels at SSIM 0.994 to 0.995.
+
+**Not proven.** One page, one run per setting. Colour changes on a mostly black-and-white page were Nano's weakest result, so a note asking for a colour may need saying twice.
+

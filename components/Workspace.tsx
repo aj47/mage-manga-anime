@@ -357,7 +357,7 @@ export function Workspace({ project }: { project: Project }) {
                   title={
                     target
                       ? `Repaints this panel, about ${GEMS.edit} gems`
-                      : `A note on how something looks is painted into the page. A note on what happens rewrites the storyboard and draws the page again. About ${GEMS.edit} gems either way.`
+                      : `A note on how something looks is painted into the page, about ${GEMS.edit} gems. A note on what happens rewrites the storyboard and draws the page again, about ${GEMS.page}.`
                   }
                   className="grid size-9 shrink-0 place-items-center rounded-full bg-paper text-ink transition disabled:bg-ash disabled:text-fog"
                 >

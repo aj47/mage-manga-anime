@@ -215,7 +215,8 @@ export function fitLines(plan: Plan, seconds: number): Plan {
 }
 
 /** Gem prices of the image steps, as charged by Mage on 2026-12-18. */
-export const GEMS = { page: 161, edit: 180, sheet: 76, keyframe: 76, voice: 19 };
+/** `edit` is a Nano Banana 3 edit; `styled` a page drawn with the user's style picture attached. */
+export const GEMS = { page: 161, edit: 76, styled: 180, sheet: 76, keyframe: 76, voice: 19 };
 
 /** What a film will cost: keyframes still to paint, plus every take of the animation. */
 export function estimateFilm(options: FilmOptions, shots: number, keyframesToPaint: number) {
