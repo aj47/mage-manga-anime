@@ -216,7 +216,16 @@
   inset-inline: 0;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.2;
   text-shadow: 0 1px 5px #000;
+}
+.style-card span small {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  opacity: .72;
 }
 .selected-style {
   position: absolute;
@@ -499,6 +508,7 @@ body:has(.studio-dialog[open]) { overflow: hidden }
   .style-section > [role=radiogroup] { gap: 5px }
   .style-card { height: 68px }
   .style-card span:last-of-type { font-size: 10px }
+  .style-card span small { font-size: 8px; letter-spacing: .04em }
   .draw-actions { gap: 7px }
   .draw-actions button { font-size: 12px; padding: 8px 5px }
   .draw-actions button > svg { display: none }

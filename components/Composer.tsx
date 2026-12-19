@@ -364,7 +364,10 @@ export function Composer({
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={`/styles/${option.id}.jpg`} alt="" />
-                      <span>{option.label}</span>
+                      <span>
+                        {option.plain}
+                        <small>{option.label}</small>
+                      </span>
                       {style === option.id && <Check className="selected-style" size={16} strokeWidth={3} />}
                     </button>
                   ))}

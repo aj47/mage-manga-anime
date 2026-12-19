@@ -4,7 +4,7 @@
 
 Write one line. Koma draws it as a manga page, lets you refine the page, then animates that page into a short anime film with voices and sound. Both can be previewed and downloaded.
 
-Built on the [Mage API](https://docs.mage.space/api/overview) for the Mage technical assignment. Product and technical decisions, with reasons, are in [DECISIONS.md](DECISIONS.md).
+Built on the [Mage API](https://docs.mage.space/api/overview) for the Mage technical assignment. Product and technical decisions, with reasons, are in [DECISIONS.md](DECISIONS.md), and illustrated with bake-off outputs, test films and screenshots at [/decisions](https://koma-taupe-ten.vercel.app/decisions).
 
 ## Try it in 30 seconds
 

@@ -2,7 +2,7 @@
 
 import { Brand } from "./Brand";
 import { Guide } from "./StudioDialog";
-import { Plus, CircleHelp, FolderOpen, PenLine, Plug } from "lucide-react";
+import { Plus, CircleHelp, FolderOpen, PenLine, Plug, ScrollText } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { openProject, useHydrated, useStore } from "@/lib/client/store";
 import { accessHeaders } from "@/lib/client/api";
@@ -87,6 +87,10 @@ export function Studio() {
               <CircleHelp size={17} />
               <span>How it works</span>
             </button>
+            <a className="help-link" href="/decisions">
+              <ScrollText size={17} />
+              <span>Decisions</span>
+            </a>
             {preview && <span className="text-sm text-fog">View only</span>}
             {account.connected ? (
               <span className="flex items-center gap-2 text-sm text-fog">
