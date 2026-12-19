@@ -110,7 +110,8 @@ export default function Decisions() {
             ))}
           </ul>
           <p className="decisions-source">
-            The full running log, with every number and test, is DECISIONS.md in the repository.
+            The full running log, with every number and test, is{" "}
+            <a href="https://github.com/aj47/mage-manga-anime/blob/main/DECISIONS.md">DECISIONS.md in the repository</a>.
           </p>
         </section>
       </main>

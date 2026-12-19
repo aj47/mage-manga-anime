@@ -2,7 +2,7 @@
 
 Running log of product and technical decisions for the Mage manga-to-anime assignment. Newest at the bottom. Open questions are listed first and move into the log once answered.
 
-## Current design · 18 December 2026
+## Current design · 19 December 2026
 
 **The page is also the player.** A panel selects a shot. A scrub highlights its source. Five bundled scenes can be played without signing in. New films search for persistent changes near planned cuts, compare adjacent references and refine each candidate at 24 Hz. Weak or ambiguous matches fall back to approximate timing. Merged gutters disable misleading hit targets while the numbered shot controls still work.
 
@@ -12,9 +12,9 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 | --- | --- |
 | ![Mixed chase and alley samples](docs/review/strip-planned.jpg) | ![Four chase samples](docs/review/strip-observed.jpg) |
 
-**Protect the expensive decision.** A page freezes the storyboard and references used for its drawing. Edits trigger visual comparison before frame reuse. An uncertain read, a staging concern, missing dialogue or a fallback plan stops at the still preview. A corrected frame causes its surrounding shots to be replanned while manual fields survive. Animation still renders a single clip per take so the soundtrack stays continuous. The default is one Cherry 2 Pro 1080p take. A five-panel page, five frames and 15 seconds cost an estimated 13,351 gems combined. A new take using all the same frames costs about 12,810.
+**Protect the expensive decision.** A page freezes the storyboard and references used for its drawing. Edits trigger visual comparison before frame reuse. An uncertain read, a staging concern, missing dialogue or a fallback plan is flagged on its shot; stopping at the still preview on a flag is a setting, off by default. A corrected frame causes its surrounding shots to be replanned while manual fields survive. Animation still renders a single clip per take so the soundtrack stays continuous. The default is one Muse Video 2 take at 720p. A five-panel page, five frames and 15 seconds cost an estimated 2,341 gems combined (161 for the page, 76 a frame, 1,800 for the film). A new take using all the same frames costs about 1,800. On Cherry 2 Pro at 1080p, still in the picker, the same film costs about 12,810.
 
-**Protect prior work.** Each frame and take gets a persisted operation ID before submission. Accepted sibling jobs survive a failure. A new render keeps older ones available for playback, export and restoration. A public reviewer sees a shared allowance after unlocking. The server reserves estimated gems once per operation. A live shared ledger and a fresh paid session still need separate validation.
+**Protect prior work.** Each frame and take gets a persisted operation ID before submission. Accepted sibling jobs survive a failure. A new render keeps older ones available for playback, export and restoration. On the public deployment a reviewer connects their own Mage API key and pays from their own gems. Where an access code and a shared store are configured instead, the server reserves estimated gems once per operation against a shared allowance; that ledger has not been validated live.
 
 **Measure deliberate choices.** Local studio stats use first page completion time, explicit favorites among first successful renders per page, creator-confirmed edit survival, and reported gems across completed jobs per kept take. Missing billing suppresses that ratio. There is no remote event collection. Examples and mock jobs are excluded.
 
@@ -22,8 +22,9 @@ Running log of product and technical decisions for the Mage manga-to-anime assig
 
 - **How well does the automatic check hold up on real films?** On the five gallery films it raised 16 flags. Of seven dialogue flags two are real and five are mishearings; the nine frame flags are unverified and vary between runs.
 - **Does a described voice hold across shots?** Voices are sent to the video model, and nothing has measured the result.
-- **Does a 480p Cherry 2 draft predict the Cherry 2 Pro final well enough to decide on?** No pair has been rendered from the same plan yet.
-- **Does the quality difference justify the default in a limited demo?** Cherry 2 Pro at 1080p costs about 12,800 gems for 15 seconds; Magi 2 at 1080p costs 1,800.
+- **Does Muse Video 2 hold up on a quiet dialogue scene?** It became the default on one action chase. Acting and lip sync were not compared, and it renders 720p only.
+- **Does a 480p Cherry 2 draft predict a Cherry 2 Pro final well enough to decide on?** No pair has been rendered from the same plan yet. The draft is now offered only for Cherry 2 Pro and Seedance finals.
+- **Should scenes follow the account on the public deployment?** It has no store, so scenes stay in the browser that made them.
 - **Should share links be short?** They carry their data in the URL today. Short links need a database.
 
 ## 2026-12-18
@@ -420,3 +421,8 @@ Motion is the median change between frames, eight a second; it cannot tell anima
 
 **Checked** on a local production build with Vercel's settings and no store: a guest sees "Connect Mage to create" and the dialog; after connecting with a real key, generate requests pass the gate and the character list loads.
 
+**Checked on production, 19 December.** With a connected key: the key was accepted and the balance shown, the director wrote a five-panel script in 14 seconds, and GPT Image 2.6 drew the page at 1664x2432 for 161 gems. A film has not been rendered on production with a connected key.
+
+## 2026-12-19, open source
+
+**Decision: the repository is public under the MIT License.** The reasons in this log are easier to check with the code, the prompts and the bake-off script beside them: https://github.com/aj47/mage-manga-anime. Before publishing, every commit was scanned for secrets and none were found; keys, the access code and the session secret live only in environment settings. The files in `docs/mage/` are copies of Mage's public API documentation and stay Mage's. The gallery pages and films in `public/` were generated with the Mage API.

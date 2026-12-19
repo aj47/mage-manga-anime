@@ -57,7 +57,7 @@ export const chapters: Chapter[] = [
         date: "18 Dec",
         why: "Simplicity is half the brief. A director LLM turns one sentence into a full panel script (characters with fixed looks, 4 to 6 panels, dialogue and a motion note per shot), so the input can stay a single line. Everything else is optional and sits behind it.",
         media: [
-          { src: ui("home.jpg"), caption: "The first screen today" },
+          { src: ui("home.jpg"), caption: "The first screen today, with a Mage key connected" },
           { src: m("ui-first-composer-filled.jpg"), caption: "The first version on 18 December" },
         ],
       },
@@ -78,13 +78,13 @@ export const chapters: Chapter[] = [
         id: "no-accounts",
         title: "No sign-up before a first film",
         date: "18 Dec",
-        why: "Projects live in the browser's local storage: the script, request ids and result URLs. Mage keeps results for 30 days. Removing sign-up from the path to a first result mattered more than syncing; accounts came later as an option, never a gate.",
+        why: "Projects live in the browser's local storage: the script, request ids and result URLs. Mage keeps results for 30 days. Removing sign-up from the path to a first result mattered more than syncing, and there is still no Koma account to create. Since 19 December the public deployment asks for a Mage API key before creating, because it has no gems of its own to lend; every example and shared film still opens without one.",
       },
       {
         id: "gems",
         title: "Gems are protected on the server",
         date: "18 Dec",
-        why: "Every route validates and length-caps its input, models come from a server-side preset list, and the download proxy only serves mage.space. A public deployment needs an access code for paid generation and reserves each job's estimate atomically against a shared allowance in Redis, once per operation id.",
+        why: "Every route validates and length-caps its input, models come from a server-side preset list, and the download proxy only serves mage.space. A deployment that lends its own gems needs an access code and reserves each job's estimate atomically against a shared allowance in Redis, once per operation id. The public deployment lends none: creating there runs on the visitor's own key.",
       },
       {
         id: "mock",
@@ -188,9 +188,9 @@ export const chapters: Chapter[] = [
           "Cherry 2 720p: 3,375 gems, 126 s",
           "Magi 2 1080p: 1,800 gems, 236 s",
         ],
-        open: "Motion quality is a judgement on the videos themselves; stills cannot show it. Whether the quality difference justifies the default in a limited demo is still open.",
+        open: "Motion quality is a judgement on the videos themselves; stills cannot show it. On 19 December the default moved to Muse Video 2; Cherry 2 Pro stays in the picker.",
         media: [
-          { src: m("multi-cherry-2-pro-15s-1080p.mp4"), caption: "Cherry 2 Pro 1080p (default)" },
+          { src: m("multi-cherry-2-pro-15s-1080p.mp4"), caption: "Cherry 2 Pro 1080p (the first default)" },
           { src: m("multi-seedance-2.5-15s-1080p.mp4"), caption: "Seedance 2.5 1080p" },
           { src: m("multi-cherry-2-15s-720p.mp4"), caption: "Cherry 2 720p" },
           { src: m("multi-magi-2-15s-1080p.mp4"), caption: "Magi 2 1080p (in the picker)" },
@@ -234,7 +234,7 @@ export const chapters: Chapter[] = [
         id: "quality-over-cost",
         title: "Generation quality over gem cost",
         date: "18 Dec",
-        why: "The brief judges generation quality, and the account held about 300,000 gems, so models were compared at their best resolution, not their cheapest. Cost is still shown before every spend, and a cheap draft exists for checking.",
+        why: "The brief judges generation quality, and the account held about 300,000 gems, so models were compared at their best resolution, not their cheapest. Cost is still shown before every spend, and a cheap draft exists for checking. The 19 December default, Muse Video 2, was picked the same way, by watching the films; it also costs less and renders 720p only.",
       },
       {
         id: "length",
@@ -331,7 +331,7 @@ export const chapters: Chapter[] = [
     id: "control",
     title: "Control before the expensive step",
     intro:
-      "A keyframe costs 76 gems and a final film about 12,800. Every control point is placed where mistakes are still cheap to fix, and one click still runs straight through.",
+      "A keyframe costs 76 gems and a 15-second final from about 1,800 on Muse Video 2 to about 12,800 on Cherry 2 Pro at 1080p. Every control point is placed where mistakes are still cheap to fix, and one click still runs straight through.",
     decisions: [
       {
         id: "storyboard-first",
@@ -658,7 +658,7 @@ export const chapters: Chapter[] = [
         id: "mage-signin",
         title: "Your Mage key is the sign-in",
         date: "19 Dec",
-        why: "A cast that outlives one browser needs somewhere to live, and Mage has no sign-in for other apps. \"Connect Mage\" checks the key and seals it (AES-256-GCM) in an HttpOnly cookie; Koma never writes it down. The library is keyed by a hash of the key, so the same key opens the same library anywhere. Guests work exactly as before.",
+        why: "A cast that outlives one browser needs somewhere to live, and Mage has no sign-in for other apps. \"Connect Mage\" checks the key and seals it (AES-256-GCM) in an HttpOnly cookie; Koma never writes it down. The library is keyed by a hash of the key, so the same key opens the same library anywhere. A guest can still open every example and shared film.",
         media: [{ src: ui("connect.jpg"), caption: "Connect Mage" }],
       },
       {
@@ -668,11 +668,23 @@ export const chapters: Chapter[] = [
         why: "Every Mage call runs on the person's key, so it draws on their gems, needs no access code and skips the shared allowance. Characters can be saved to their Mage account, where portraits last for good instead of 30 days.",
       },
       {
+        id: "byo-key",
+        title: "The public deployment is bring-your-own-key",
+        date: "19 Dec",
+        why: "Production said \"View only\" and offered no way out: lending the deployment's gems needs a shared allowance in a store it never had, and the Connect Mage button was hidden with it. A deployment without that allowance now asks for the visitor's Mage API key in the header, on the main button and from any generate request, and every generation is paid from their gems. No store, gem cap or access code is needed. The access-code demo still works where a store is configured.",
+        facts: ["Checked on production: connect, script and a page for 161 gems"],
+        open: "A film has not been rendered on production with a connected key; the same build rendered films locally.",
+        media: [
+          { src: ui("guest-home.jpg"), caption: "What a guest sees first" },
+          { src: ui("guest-connect.jpg"), caption: "The connect dialog without a store" },
+        ],
+      },
+      {
         id: "sync",
         title: "Scenes sync, and the newest copy wins",
         date: "19 Dec",
-        why: "Each project is saved whole in a Redis hash per account. Every change stamps the project, so two devices cannot undo each other; changes are batched every two seconds per scene, and a removal leaves a dated marker so another device drops its copy.",
-        open: "Pages and films are still Mage results and expire after 30 days; keeping them needs storage of Koma's own.",
+        why: "Where a store is configured, each project is saved whole in a Redis hash per account. Every change stamps the project, so two devices cannot undo each other; changes are batched every two seconds per scene, and a removal leaves a dated marker so another device drops its copy.",
+        open: "The public deployment has no store, so scenes there stay in the browser that made them. Pages and films are still Mage results and expire after 30 days; keeping them needs storage of Koma's own.",
       },
       {
         id: "export",
@@ -695,6 +707,12 @@ export const chapters: Chapter[] = [
         date: "18 Dec",
         why: "Films take minutes and people switch tabs. A background tab announces a finished page, a review that is waiting, or a finished film.",
       },
+      {
+        id: "open-source",
+        title: "The code is public under the MIT License",
+        date: "19 Dec",
+        why: "The reasons on this page are easier to check with the code, the prompts and the bake-off script beside them, so the repository is public at github.com/aj47/mage-manga-anime. Every commit was scanned for secrets first, and keys live only in environment settings. The copies of Mage's API documentation in docs/mage stay Mage's.",
+      },
     ],
   },
 ];
@@ -704,7 +722,9 @@ export const notCopied =
 
 export const openQuestions = [
   "How well the automatic check holds up on real films: 16 flags on five films, two of seven dialogue flags real, frame flags unverified.",
-  "Whether a 480p Cherry 2 draft predicts the Cherry 2 Pro final well enough to decide on.",
-  "Whether Cherry 2 Pro's quality justifies its price over Magi 2 in a limited demo: about 12,800 gems against 1,800.",
+  "Whether Muse Video 2 holds up on a quiet dialogue scene: it was chosen on one action chase, and acting and lip sync were not compared.",
+  "Whether a 480p Cherry 2 draft predicts a Cherry 2 Pro final well enough to decide on, for people who pick that model.",
+  "Whether a described voice holds across shots: nothing has measured it.",
+  "Scenes on the public deployment stay in one browser; following the account needs a store.",
   "A single shot of a finished film cannot be redone alone, because the film is one generation.",
 ];
