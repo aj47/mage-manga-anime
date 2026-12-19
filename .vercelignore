@@ -7,3 +7,6 @@ node_modules
 bakeoff/out
 tsconfig.tsbuildinfo
 .koma-budget-*
+.koma-session-secret
+.koma-library
+*.whl
