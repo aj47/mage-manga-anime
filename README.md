@@ -133,3 +133,7 @@ Anyone can instead connect their own Mage account with **Connect Mage**. Set `SE
 The shared ledger stores operation IDs and server estimates under a hashed `DEMO_BUDGET_ID`. Each new job reserves its estimate atomically before submission. Replays with the same operation ID use the original reservation. Failed and uncertain jobs retain their reservation. Changing the budget ID creates a new allowance. This limits estimated Mage spend. It cannot cap actual charges if model prices change or cover external director costs.
 
 Local development with a positive limit and no Redis uses a single-process file in the project root. Set the limit to 0 or leave it unset for unlimited local use. A browser stores projects, receipts and outcomes locally. No uploaded photo is persisted in the project. A lost upload before acknowledgement may require reattaching it. Share links carry the original idea and media URLs in the fragment. They expire 30 days after the source page was created.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The files in `docs/mage/` are copies of Mage's public API documentation and belong to Mage. The gallery pages and films in `public/` were generated with the Mage API.
