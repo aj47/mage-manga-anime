@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ApiError } from "@/lib/client/api";
-import { connect } from "@/lib/client/account";
+import { connect, useAccount } from "@/lib/client/account";
 import { localProjectCount } from "@/lib/client/sync";
 
 /**
@@ -14,6 +14,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const scenes = localProjectCount();
+  const { library } = useAccount();
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink/80 p-5 backdrop-blur-sm" onClick={onClose}>
@@ -36,9 +37,13 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
       >
         <h2 className="font-display text-2xl uppercase tracking-wide">Connect Mage</h2>
         <ul className="mt-3 space-y-1.5 text-sm text-paper/80">
-          <li>Your scenes and stories are saved to your account and open on any device with the same key.</li>
+          <li>Generations use your own gems.</li>
           <li>Characters you save go to your Mage account, where their portraits never expire.</li>
-          <li>Generations use your own gems, with no demo limit.</li>
+          {library ? (
+            <li>Your scenes and stories are saved to your account and open on any device with the same key.</li>
+          ) : (
+            <li>Your scenes stay in this browser.</li>
+          )}
         </ul>
         <label className="mt-4 block text-sm text-fog" htmlFor="mage-key">
           API key from{" "}
@@ -58,7 +63,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
         />
         <p className="mt-2 text-xs text-fog">
           The key is kept encrypted in a cookie in this browser and sent only to Mage. Koma does not store it.
-          {scenes > 0 && ` The ${scenes === 1 ? "scene" : `${scenes} scenes`} in this browser will be added to your account.`}
+          {library && scenes > 0 && ` The ${scenes === 1 ? "scene" : `${scenes} scenes`} in this browser will be added to your account.`}
         </p>
         {error && (
           <p role="alert" className="mt-2 text-sm text-orange-300">

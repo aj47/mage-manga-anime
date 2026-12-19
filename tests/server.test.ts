@@ -62,5 +62,8 @@ test("access, validation, reservation replay, exhaustion and missing shared stor
   process.env.VERCEL = "1";
   await assert.rejects(reserve(), /paused/);
   process.env.ACCESS_CODE = "";
-  assert.equal((await page(req(payload))).status, 503);
+  // Without a shared allowance a deployment is bring-your-own-key: a guest is asked to connect.
+  const guest = await page(req(payload));
+  assert.equal(guest.status, 401);
+  assert.equal((await guest.json()).error.code, "connect");
 });

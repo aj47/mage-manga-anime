@@ -30,12 +30,15 @@ export function Composer({
   mock,
   library,
   onCreate,
+  onConnect,
 }: {
   recents: Project[];
+  /** A guest on a deployment where generating needs the person's own Mage key. */
   preview?: boolean;
   mock?: boolean;
   library: boolean;
   onCreate: () => void;
+  onConnect?: () => void;
 }) {
   // "Make your own" on a shared page arrives here with that page's idea and style filled in.
   const [idea, setIdea] = useState(() => new URLSearchParams(location.search).get("idea")?.slice(0, IDEA_MAX) ?? "");
@@ -119,7 +122,7 @@ export function Composer({
     setCast((list) => (list.length < 3 ? [...list, chosen] : list));
   }
   const sheets = cast.filter(wantsSheet).length;
-  const ready = !preview && !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
+  const ready = !reading && idea.trim().length >= 3 && (style !== "custom" || !!own);
   const pageGems = style === "custom" ? GEMS.styled : GEMS.page;
   // A story drawn in one go also gets a sheet for each character without one: four at most.
   const drawGems = pages * pageGems + (pages > 1 ? 4 - cast.filter(isSaved).length : sheets) * GEMS.sheet;
@@ -155,6 +158,7 @@ export function Composer({
     });
   }
   const submit = (review = false) => {
+    if (preview) return onConnect?.();
     if (ready) void startProject(idea.trim(), style, review, cast, own, pages);
   };
 
@@ -431,20 +435,22 @@ export function Composer({
                 <div className="draw-actions">
                   <button
                     type="button"
-                    disabled={!ready}
+                    disabled={!ready && !preview}
                     title="Edit the cast and every panel before anything is drawn"
                     onClick={() => submit(true)}
                     className="secondary"
                   >
                     <Clapperboard size={16} /> Storyboard first{sheets ? " · " + sheets * GEMS.sheet : ""}
                   </button>
-                  <button type="submit" disabled={!ready} className="primary">
-                    {pages > 1 ? `Draw ${pages} pages` : "Draw the page"}
-                    <span className="cost">
-                      <Gem size={14} />
-                      {pages > 1 && "up to "}
-                      {drawGems.toLocaleString("en-US")}
-                    </span>
+                  <button type="submit" disabled={!ready && !preview} className="primary">
+                    {preview ? "Connect Mage to create" : pages > 1 ? `Draw ${pages} pages` : "Draw the page"}
+                    {!preview && (
+                      <span className="cost">
+                        <Gem size={14} />
+                        {pages > 1 && "up to "}
+                        {drawGems.toLocaleString("en-US")}
+                      </span>
+                    )}
                     <ArrowRight className="size-4" />
                   </button>
                 </div>
@@ -453,7 +459,7 @@ export function Composer({
             <p className="estimate">
               <Clock3 size={13} />
               {preview
-                ? "View only · Explore the examples"
+                ? "Bring your Mage API key: generations use your own gems · The examples are free to explore"
                 : pages > 1
                   ? "Estimated gems, including character sheets · 1–2 min per page"
                   : "About 1–2 min per page · Gem costs are estimates"}

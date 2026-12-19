@@ -34,7 +34,7 @@ export function handler<T extends z.ZodType>(schema: T, run: (input: z.infer<T>)
   return async (request: Request) => {
     const session = sessionOf(request);
     if (!session) {
-      if (previewOnly()) return fail(503, "preview", "This demo is currently view-only.");
+      if (previewOnly()) return fail(401, "connect", "Connect your Mage account to create. Generations use your own gems.");
       if (locked(request)) return fail(401, "locked", "Enter the access code to generate.");
     }
     const parsed = schema.safeParse(await request.json().catch(() => null));

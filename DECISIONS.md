@@ -412,3 +412,11 @@ Motion is the median change between frames, eight a second; it cannot tell anima
 
 **Not proven.** One scene, an action chase, which favours a model that moves a lot. A quiet dialogue scene, acting and lip sync have not been compared. Muse renders 720p only. Its content filter is Meta's and is strict; a refused film is refunded.
 
+## 2026-12-19, bring your own Mage key
+
+**Prod said "View only" and offered no way out.** Guests can only spend the deployment's gems when there is a shared allowance, and the allowance needs a shared store (Upstash Redis), which production never had. The Connect Mage button was also hidden whenever that store was missing, because it was tied to scene sync. So nobody could create on production.
+
+**Decision: a deployment without a shared allowance is bring-your-own-key.** Guests browse the gallery, examples and shared films for free. Creating asks them to connect their Mage API key, in the header, on the main button and from any generate request, and every generation is paid from their own gems. No gem cap, store or access code is needed for that. Connecting no longer depends on scene sync: without a store, scenes stay in the browser and the dialog says so, and characters saved to Mage still carry across devices. The demo allowance with an access code still works where a store is configured.
+
+**Checked** on a local production build with Vercel's settings and no store: a guest sees "Connect Mage to create" and the dialog; after connecting with a real key, generate requests pass the gate and the character list loads.
+

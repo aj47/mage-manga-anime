@@ -59,6 +59,12 @@ export function Studio() {
       window.removeEventListener("koma:allowance", refresh);
     };
   }, []);
+  // A guest who tries to generate on a bring-your-own-key deployment is asked to connect.
+  useEffect(() => {
+    const ask = () => setConnecting(true);
+    window.addEventListener("koma:connect", ask);
+    return () => window.removeEventListener("koma:connect", ask);
+  }, []);
 
   return (
     <>
@@ -91,7 +97,6 @@ export function Studio() {
               <ScrollText size={17} />
               <span>Decisions</span>
             </a>
-            {preview && <span className="text-sm text-fog">View only</span>}
             {account.connected ? (
               <span className="flex items-center gap-2 text-sm text-fog">
                 <span
@@ -120,16 +125,15 @@ export function Studio() {
                 </button>
               </span>
             ) : (
-              account.canConnect &&
-              account.library && (
+              account.canConnect && (
                 <button
                   type="button"
                   onClick={() => setConnecting(true)}
-                  title="Save your scenes and characters to your Mage account and generate with your own gems"
+                  title="Generate with your own Mage gems and save characters to your Mage account"
                   className="connect-button"
                 >
                   <Plug size={16} />
-                  {account.expired ? "Reconnect Mage" : "Connect Mage"}
+                  {account.expired ? "Reconnect Mage" : preview ? "Connect Mage to create" : "Connect Mage"}
                 </button>
               )
             )}
@@ -171,7 +175,14 @@ export function Studio() {
         (project ? (
           <Workspace key={project.id} project={project} />
         ) : (
-          <Composer library={library} onCreate={() => home()} recents={projects} preview={preview} mock={mock} />
+          <Composer
+            library={library}
+            onCreate={() => home()}
+            recents={projects}
+            preview={preview && !account.connected}
+            mock={mock}
+            onConnect={() => setConnecting(true)}
+          />
         ))}
       <AccessDialog />
       <ConfirmDialog />

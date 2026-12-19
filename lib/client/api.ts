@@ -56,6 +56,8 @@ export async function post<T>(path: string, body: unknown, retried = false): Pro
   if (res.status === 401 && data?.error?.code === "locked" && !retried && askForCode) {
     if (await unlock()) return post(path, body, true);
   }
+  // On a bring-your-own-key deployment a guest is asked to connect their Mage account.
+  if (res.status === 401 && data?.error?.code === "connect") window.dispatchEvent(new Event("koma:connect"));
   if (!res.ok || !data) throw new ApiError(data?.error?.code ?? "error", data?.error?.message ?? "Something went wrong.");
   if (data?.requestId) window.dispatchEvent(new Event("koma:allowance"));
   return data as T;

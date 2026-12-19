@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fail, signedIn } from "@/lib/http";
-import { list, put } from "@/lib/library";
+import { libraryAvailable, list, put } from "@/lib/library";
 import { createCharacter, isMock, listCharacters } from "@/lib/mage";
 import type { AccountCharacter, CharacterNotes } from "@/lib/types";
 
@@ -10,7 +10,7 @@ import type { AccountCharacter, CharacterNotes } from "@/lib/types";
  */
 export const GET = signedIn(async ({ user }) => {
   if (isMock) return { characters: [] };
-  const [characters, notes] = await Promise.all([listCharacters(), list<CharacterNotes>(user, "characters")]);
+  const [characters, notes] = await Promise.all([listCharacters(), libraryAvailable() ? list<CharacterNotes>(user, "characters") : []]);
   const byId = new Map(notes.map((n) => [n.id, n]));
   return {
     characters: characters.map(
@@ -48,7 +48,8 @@ export const POST = signedIn(async ({ user }, request) => {
   if (isMock) return fail(409, "mock", "Characters cannot be saved in mock mode.");
   const { name, look, voice, image } = parsed.data;
   const saved = await createCharacter({ name, image, description: look.slice(0, 500) || undefined });
-  await put(user, "characters", saved.id, { id: saved.id, look, voice } satisfies CharacterNotes);
+  // The full look and voice live beside the character where the deployment keeps a library.
+  if (libraryAvailable()) await put(user, "characters", saved.id, { id: saved.id, look, voice } satisfies CharacterNotes);
   return {
     character: {
       id: saved.id,

@@ -46,7 +46,7 @@ export async function refreshAccount() {
     const was = state.connected;
     set({ ...me, gems: me.gems ?? null, checked: true });
     if (me.connected && !was) {
-      void startSync();
+      if (me.library) void startSync();
       void loadCharacters();
     }
     if (!me.connected && was) {
