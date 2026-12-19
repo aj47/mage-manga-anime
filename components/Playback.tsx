@@ -51,7 +51,7 @@ export function usePlayback(url?: string, starts?: number[], initial = 0) {
   return { video, seek, active, started, setStarted };
 }
 
-export function Playback({ item }: { item: Shared }) {
+export function Playback({ item, playOnOpen = false }: { item: Shared; playOnOpen?: boolean }) {
   const { filmUrl, pageUrl, posterUrl, starts, focus, vertical, cues } = item;
   const { video, seek, active, started, setStarted } = usePlayback(filmUrl, starts, focus);
   const [subtitled, setSubtitled] = useSubtitleChoice();
@@ -156,6 +156,7 @@ export function Playback({ item }: { item: Shared }) {
               src={filmUrl}
               poster={posterUrl}
               playsInline
+              autoPlay={playOnOpen}
               preload="metadata"
               controls={controls}
               onError={() => setFilmError(true)}

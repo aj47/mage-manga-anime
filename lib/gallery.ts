@@ -14,6 +14,7 @@ const subtitles = (values: [number, number, string][]): Cue[] => values.map(([fr
 export const GALLERY = [
   {
     slug: "storm",
+    seconds: 15,
     cues: subtitles([
       [0.15, 4.6, "Little runner... the storm takes everything tonight."],
       [4.6, 6.3, "Not this letter."],
@@ -37,6 +38,7 @@ export const GALLERY = [
   },
   {
     slug: "barista",
+    seconds: 20,
     cues: subtitles([
       [4.2, 7.0, "Um... still open?"],
       [7.8, 12.4, "M-my first customer..."],
@@ -59,6 +61,7 @@ export const GALLERY = [
   },
   {
     slug: "market",
+    seconds: 15,
     cues: subtitles([
       [2.7, 5.9, "Hey! That's my last dumpling!"],
       [11.9, 15, "Fine. Keep it. Bring them back tomorrow."],
@@ -79,6 +82,7 @@ export const GALLERY = [
   },
   {
     slug: "quiet",
+    seconds: 15,
     cues: subtitles([
       [2.3, 5.36, "I got the Osaka job. I leave Friday."],
       [5.36, 8.8, "I'm going too. Sapporo, Sunday."],
@@ -102,6 +106,7 @@ export const GALLERY = [
   },
   {
     slug: "chase",
+    seconds: 15,
     cues: subtitles([
       [3.1, 5.4, "Missed me, junk heap!"],
       [7.0, 9.2, "The bridge is out..."],

@@ -3,12 +3,12 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display), Impact, sans-serif;
-  --color-ink: #0a0a0b;
-  --color-coal: #141416;
-  --color-ash: #26262b;
-  --color-fog: #9a9896;
-  --color-paper: #f4f1ea;
-  --color-seal: #ff4a2e;
+  --color-ink: #090a0e;
+  --color-coal: #16181f;
+  --color-ash: #31343e;
+  --color-fog: #a8abb6;
+  --color-paper: #faf9f5;
+  --color-seal: #ffd037;
   --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-sheen: sheen 1.8s linear infinite;
 }
@@ -36,21 +36,9 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Halftone screentone that fades out from the top-right corner. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background-image: radial-gradient(circle, rgb(255 255 255 / 0.13) 1.2px, transparent 1.6px);
-  background-size: 12px 12px;
-  mask-image: radial-gradient(ellipse 70% 60% at 85% 0%, black, transparent 70%);
-  pointer-events: none;
-}
-
 ::selection {
   background: var(--color-seal);
-  color: white;
+  color: var(--color-ink);
 }
 
 /* Screentone used on paper surfaces. */
@@ -67,9 +55,10 @@ body::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.backdrop *),
   *::before,
-  *::after {
+  *:not(.backdrop *)::after {
+    animation-iteration-count: 1 !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
@@ -82,23 +71,11 @@ summary {
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #ff8b68;
+  outline: 2px solid var(--color-seal);
   outline-offset: 4px;
 }
 button:disabled {
   cursor: default;
-}
-.home-grid {
-  display: grid;
-  align-items: center;
-  gap: clamp(24px, 4vw, 72px);
-  grid-template-columns: minmax(0, 0.81fr) minmax(0, 1.19fr);
-}
-.home-title {
-  font-size: clamp(3rem, 5.15vw, 5rem);
-  line-height: 0.99;
-  text-transform: uppercase;
-  letter-spacing: -0.018em;
 }
 .paired {
   display: grid;
@@ -131,7 +108,8 @@ button:disabled {
   background: #111b;
 }
 .panel-zone[aria-pressed="true"] span {
-  background: #cc321b;
+  background: var(--color-seal);
+  color: var(--color-ink);
 }
 .watch {
   position: absolute;
@@ -168,26 +146,16 @@ button:disabled {
 }
 .cut[aria-pressed="true"],
 .cut:hover {
-  color: #ff795e;
+  color: var(--color-seal);
   border-color: var(--color-seal);
 }
 .eyebrow {
-  color: #ff785b;
+  color: var(--color-seal);
   text-transform: uppercase;
   font:
     600 11px/1.5 ui-monospace,
     monospace;
   letter-spacing: 0.14em;
-}
-@media (max-width: 960px) {
-  .home-grid {
-    grid-template-columns: minmax(0, 1fr);
-    max-width: 660px;
-    margin: auto;
-  }
-  .home-title {
-    font-size: clamp(2.7rem, 8.7vw, 4rem);
-  }
 }
 @media (max-width: 520px) {
   .watch span {
@@ -211,18 +179,6 @@ button:disabled {
   }
   .phone-panel + .whole-page {
     display: none;
-  }
-  .home-grid {
-    gap: 18px;
-  }
-  .home-title {
-    font-size: clamp(2rem, 10.6vw, 3.1rem);
-  }
-  .home-grid form button[type="submit"] {
-    padding-inline: 0.75rem;
-  }
-  .home-grid form button:not(.style-card) {
-    font-size: 13px;
   }
 }
 @media (max-width: 1023px) {

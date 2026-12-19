@@ -92,7 +92,7 @@ export function PageSheet({
             }`}
           >
             <span
-              className={`absolute left-1.5 top-1.5 rounded-full bg-seal px-2 py-0.5 text-xs font-medium text-white transition ${
+              className={`absolute left-1.5 top-1.5 rounded-full bg-seal px-2 py-0.5 text-xs font-medium text-ink transition ${
                 (playback?.active ?? target) === index ? "opacity-100" : "opacity-0 group-hover:opacity-100"
               }`}
             >

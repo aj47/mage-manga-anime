@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "./Brand";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,12 +41,11 @@ export function Showcase() {
     <>
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
         <Link href="/" className="flex items-baseline gap-2">
-          <span className="font-display text-2xl leading-none tracking-wide">KOMA</span>
-          <span className="text-xs text-fog">コマ</span>
+          <Brand />
         </Link>
         <Link
           href={shared ? `/?idea=${encodeURIComponent(shared.idea)}&style=${shared.style}` : "/"}
-          className="flex items-center gap-2 rounded-full bg-seal px-4 py-2 text-sm font-medium text-white transition hover:brightness-110"
+          className="flex items-center gap-2 rounded-full bg-seal px-4 py-2 text-sm font-medium text-ink transition hover:brightness-110"
         >
           Make your own
           <ArrowRight className="size-4" />

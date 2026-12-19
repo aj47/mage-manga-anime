@@ -54,7 +54,7 @@ export function AccessDialog() {
           <button type="button" onClick={() => close(null)} className="rounded-full px-4 py-2 text-sm text-fog">
             Cancel
           </button>
-          <button type="submit" className="rounded-full bg-seal px-4 py-2 text-sm font-medium text-white">
+          <button type="submit" className="rounded-full bg-seal px-4 py-2 text-sm font-medium text-ink">
             Continue
           </button>
         </div>

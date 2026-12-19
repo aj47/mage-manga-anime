@@ -187,7 +187,7 @@ export function Workspace({ project }: { project: Project }) {
               type="button"
               onClick={() => remixExample(project.id)}
               title="Starts your own scene from this storyboard. You can change it before anything is drawn."
-              className="flex shrink-0 items-center gap-2 rounded-full bg-seal px-4 py-2 font-medium text-white transition hover:brightness-110"
+              className="flex shrink-0 items-center gap-2 rounded-full bg-seal px-4 py-2 font-medium text-ink transition hover:brightness-110"
             >
               Remix this scene
               <ArrowRight className="size-4" />
@@ -331,7 +331,7 @@ export function Workspace({ project }: { project: Project }) {
                     type="button"
                     title="Apply to the whole page instead"
                     onClick={() => setTarget(null)}
-                    className="flex shrink-0 items-center gap-1 rounded-full bg-seal py-1 pl-2.5 pr-1.5 text-xs font-medium text-white"
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-seal py-1 pl-2.5 pr-1.5 text-xs font-medium text-ink"
                   >
                     Panel {target.index + 1}
                     <X className="size-3.5" />
@@ -377,7 +377,7 @@ export function Workspace({ project }: { project: Project }) {
                   title={`A fresh drawing from the storyboard, about ${GEMS.page} gems`}
                   onClick={() => void drawPage(project.id, stale ? "Redraw from storyboard" : "Redraw")}
                   className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition disabled:opacity-40 ${
-                    stale ? "border-seal bg-seal text-white" : "border-ash enabled:hover:border-fog"
+                    stale ? "border-seal bg-seal text-ink" : "border-ash enabled:hover:border-fog"
                   }`}
                 >
                   <RotateCw className="size-4" />
@@ -516,7 +516,7 @@ export function Workspace({ project }: { project: Project }) {
               type="button"
               disabled={designing}
               onClick={() => void approveStoryboard(project.id)}
-              className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
+              className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-ink transition enabled:hover:brightness-110 disabled:opacity-40"
             >
               Draw the page
               <ArrowRight className="size-4" />

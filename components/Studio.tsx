@@ -1,6 +1,8 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Brand } from "./Brand";
+import { Guide } from "./StudioDialog";
+import { Plus, CircleHelp, FolderOpen, PenLine, Plug } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { openProject, useHydrated, useStore } from "@/lib/client/store";
 import { accessHeaders } from "@/lib/client/api";
@@ -13,6 +15,13 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Workspace } from "./Workspace";
 
 export function Studio() {
+  const [guide, setGuide] = useState(false);
+  const [library, setLibrary] = useState(false);
+  function home(showLibrary = false) {
+    if (project) openProject(null);
+    setLibrary(showLibrary);
+    window.scrollTo(0, 0);
+  }
   const hydrated = useHydrated();
   const { projects, activeId, unsaved } = useStore();
   const project = projects.find((p) => p.id === activeId);
@@ -53,70 +62,100 @@ export function Studio() {
 
   return (
     <>
-      <header className="mx-auto flex w-full max-w-[1400px] items-center justify-between px-5 py-5 sm:px-8">
-        <button
-          type="button"
-          onClick={() => openProject(null)}
-          className="flex items-baseline gap-2 rounded-sm outline-offset-4"
-          aria-label="Koma home"
-        >
-          <span className="font-display text-2xl leading-none tracking-wide">KOMA</span>
-          <span className="text-xs text-fog">コマ</span>
-        </button>
-        <div className="flex items-center gap-4">
-          {preview && <span className="text-sm text-fog">View only</span>}
-          {account.connected ? (
-            <span className="flex items-center gap-2 text-sm text-fog">
-              <span title={unsynced ? "Some changes are not saved to your account yet. They are safe in this browser and will be retried." : "Connected to your Mage account"}>
-                Mage{account.gems !== null && ` · ${account.gems.toLocaleString()} gems`}
-                {unsynced && " · not synced"}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm("Disconnect this browser from your Mage account? Your scenes stay in your account and in this browser."))
-                    void disconnect();
-                }}
-                className="rounded-full border border-ash px-2.5 py-1 text-xs transition hover:border-fog"
-              >
-                Disconnect
+      <header className="masthead">
+        <div className="shell masthead-inner">
+          <button
+            type="button"
+            onClick={() => home()}
+            className="flex items-baseline gap-2 rounded-sm outline-offset-4"
+            aria-label="Koma home"
+          >
+            <Brand />
+          </button>
+          {!project && (
+            <nav className="studio-nav" aria-label="Studio">
+              <button aria-current={!library ? "page" : undefined} onClick={() => home()}>
+                <PenLine size={16} /> Create
               </button>
-            </span>
-          ) : (
-            account.canConnect &&
-            account.library && (
-              <button
-                type="button"
-                onClick={() => setConnecting(true)}
-                title="Save your scenes and characters to your Mage account and generate with your own gems"
-                className="rounded-full border border-ash px-3.5 py-1.5 text-sm transition hover:border-fog"
-              >
-                {account.expired ? "Reconnect Mage" : "Connect Mage"}
+              <button aria-current={library ? "page" : undefined} onClick={() => home(true)}>
+                <FolderOpen size={17} /> My scenes
               </button>
-            )
+            </nav>
           )}
-          {!account.connected && balance !== null && (
-            <span className="text-sm text-fog" title="Remaining estimated shared demo allowance">
-              Demo · {balance.toLocaleString()} gems
-            </span>
-          )}
-          {project && (
-            <button
-              type="button"
-              onClick={() => openProject(null)}
-              className="flex items-center gap-1.5 rounded-full border border-ash px-3.5 py-1.5 text-sm text-paper transition hover:border-fog"
-            >
-              <Plus className="size-4" />
-              New scene
+          <div className="account-tools">
+            <button className="help-link" aria-label="How it works" onClick={() => setGuide(true)}>
+              <CircleHelp size={17} />
+              <span>How it works</span>
             </button>
-          )}
+            {preview && <span className="text-sm text-fog">View only</span>}
+            {account.connected ? (
+              <span className="flex items-center gap-2 text-sm text-fog">
+                <span
+                  title={
+                    unsynced
+                      ? "Some changes are not saved to your account yet. They are safe in this browser and will be retried."
+                      : "Connected to your Mage account"
+                  }
+                >
+                  Mage{account.gems !== null && ` · ${account.gems.toLocaleString()} gems`}
+                  {unsynced && " · not synced"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Disconnect this browser from your Mage account? Your scenes stay in your account and in this browser.",
+                      )
+                    )
+                      void disconnect();
+                  }}
+                  className="rounded-full border border-ash px-2.5 py-1 text-xs transition hover:border-fog"
+                >
+                  Disconnect
+                </button>
+              </span>
+            ) : (
+              account.canConnect &&
+              account.library && (
+                <button
+                  type="button"
+                  onClick={() => setConnecting(true)}
+                  title="Save your scenes and characters to your Mage account and generate with your own gems"
+                  className="connect-button"
+                >
+                  <Plug size={16} />
+                  {account.expired ? "Reconnect Mage" : "Connect Mage"}
+                </button>
+              )
+            )}
+            {!account.connected && balance !== null && (
+              <span className="text-sm text-fog" title="Remaining estimated shared demo allowance">
+                Demo · {balance.toLocaleString()} gems
+              </span>
+            )}
+            {project && (
+              <button
+                type="button"
+                onClick={() => home()}
+                className="flex items-center gap-1.5 rounded-full border border-ash px-3.5 py-1.5 text-sm text-paper transition hover:border-fog"
+              >
+                <Plus className="size-4" />
+                New scene
+              </button>
+            )}
+          </div>
         </div>
       </header>
+      {guide && <Guide onClose={() => setGuide(false)} />}
       {mock && (
         // Said loudly, because a sample comic that ignores the prompt looks like a bug.
-        <p role="status" className="mx-auto mb-2 w-fit max-w-[92vw] rounded-full border border-seal/50 bg-seal/10 px-4 py-1.5 text-center text-sm">
-          <b className="font-medium text-seal">Test mode.</b> Every page is the same sample comic with its own cast, whatever
-          you write, and nothing is spent. Restart the server without MAGE_MOCK=1 to draw from your prompt.
+        <p
+          role="status"
+          className="mx-auto mb-2 w-fit max-w-[92vw] rounded-full border border-seal/50 bg-seal/10 px-4 py-1.5 text-center text-sm"
+        >
+          <b className="font-medium text-seal">Test mode.</b> Every page is the same sample comic with its own cast,
+          whatever you write, and nothing is spent. Restart the server without MAGE_MOCK=1 to draw from your prompt.
         </p>
       )}
       {unsaved && (
@@ -125,7 +164,11 @@ export function Studio() {
         </p>
       )}
       {hydrated &&
-        (project ? <Workspace key={project.id} project={project} /> : <Composer recents={projects} preview={preview} mock={mock} />)}
+        (project ? (
+          <Workspace key={project.id} project={project} />
+        ) : (
+          <Composer library={library} onCreate={() => home()} recents={projects} preview={preview} mock={mock} />
+        ))}
       <AccessDialog />
       <ConfirmDialog />
       {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}

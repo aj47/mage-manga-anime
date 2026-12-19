@@ -72,7 +72,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
           <button
             type="submit"
             disabled={busy || key.trim().length < 10}
-            className="rounded-full bg-seal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-full bg-seal px-4 py-2 text-sm font-medium text-ink disabled:opacity-50"
           >
             {busy ? "Checking…" : "Connect"}
           </button>

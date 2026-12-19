@@ -408,7 +408,7 @@ export function ShotsReview({
               type="button"
               disabled={painting || preview}
               onClick={() => void approveShots(projectId)}
-              className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-white transition enabled:hover:brightness-110 disabled:opacity-40"
+              className="flex items-center gap-2 rounded-full bg-seal px-6 py-3 font-medium text-ink transition enabled:hover:brightness-110 disabled:opacity-40"
             >
               {isDraft(film.options) ? "Render the draft" : "Render the film"}
               <ArrowRight className="size-4" />

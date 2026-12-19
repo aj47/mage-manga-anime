@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { GALLERY } from "../lib/gallery";
+import { Screening } from "../components/SceneGallery";
 import { Composer } from "../components/Composer";
 import { Workspace } from "../components/Workspace";
 import { DEFAULT_FILM_OPTIONS } from "../lib/film";
@@ -9,11 +11,12 @@ import { planFromScript } from "../lib/prompts";
 import type { Film, Project } from "../lib/types";
 import fixture from "../bakeoff/script.json";
 
-test("the composer renders a paired example, five choices and a style-aware remix", () => {
+test("the composer loads five posters without playing a film and keeps the shared style", () => {
   Object.defineProperty(globalThis, "location", { configurable: true, value: { search: "?style=shojo&idea=example" } });
-  const markup = renderToStaticMarkup(createElement(Composer, { recents: [] }));
-  assert.match(markup, /gallery\/storm\/film.mp4/);
-  assert.match(markup, /gallery\/storm\/page.jpg/);
+  const markup = renderToStaticMarkup(createElement(Composer, { recents: [], library: false, onCreate() {} }));
+  for (const scene of GALLERY) assert.ok(markup.includes(`/gallery/${scene.slug}/poster.jpg`));
+  assert.doesNotMatch(markup, /<video|film\.mp4/);
+  assert.match(markup, /aria-label="Background motion"[^>]*aria-pressed="false"/);
   assert.equal(markup.match(/aria-label="Preview /g)?.length, 5);
   assert.match(markup, /example<\/textarea>/);
   assert.match(markup, /aria-checked="true" aria-label="Soft and sweet \(Shojo\)"/);
@@ -22,8 +25,25 @@ test("the composer renders a paired example, five choices and a style-aware remi
   assert.equal(markup.match(/role="radio"/g)?.length, 5);
   assert.match(markup, /Upload a picture to use its style/);
   assert.doesNotMatch(markup, /autoPlay/i);
-  // Films play with their sound: a muted player hides the voices the film was made for.
-  assert.doesNotMatch(markup, /<video[^>]*\smuted/);
+});
+
+test("opening a gallery scene pairs its page with an audible film and offers remix", () => {
+  for (const scene of GALLERY) {
+    const html = renderToStaticMarkup(createElement(Screening, { scene, close() {}, remix() {} }));
+    assert.ok(html.includes(`/gallery/${scene.slug}/page.jpg`));
+    assert.ok(html.includes(`/gallery/${scene.slug}/film.mp4`));
+    assert.equal(html.match(/aria-label="Play panel /g)?.length, scene.starts.length);
+    assert.doesNotMatch(html, /<video[^>]*\smuted/);
+    assert.match(html, /Remix this scene/);
+    assert.match(html, /See how it was made/);
+  }
+});
+
+test("the scene library keeps project removal separate from starting a new scene", () => {
+  const html = renderToStaticMarkup(createElement(Composer, { recents: [], library: true, onCreate() {} }));
+  assert.match(html, /New scene/);
+  assert.match(html, /Your library is empty/);
+  assert.doesNotMatch(html, /Remove scene/);
 });
 
 test("review, failure and partial success expose the available actions", () => {

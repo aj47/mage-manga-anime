@@ -243,7 +243,7 @@ export function CharacterDialog({
             <label className="flex items-start gap-2">
               <input
                 type="checkbox"
-                className="mt-0.5 accent-[#ff4a2e]"
+                className="mt-0.5 accent-seal"
                 checked={!!draft.sheet && described}
                 disabled={!described}
                 onChange={(event) => set({ sheet: event.target.checked })}
