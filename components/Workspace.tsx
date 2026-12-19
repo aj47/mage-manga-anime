@@ -293,7 +293,7 @@ export function Workspace({ project }: { project: Project }) {
                 </button>
               </form>
               <p className="mt-1.5 text-xs text-fog">
-                Rewrites the whole storyboard, such as “more suspense, no reveal yet” or “open on Chloe alone”. Free.
+                Rewrites the whole storyboard, such as “more suspense, no reveal yet” or “open on the hero alone”. Free.
                 {project.undo && !rewriting && (
                   <button type="button" className="ml-2 underline hover:text-paper" onClick={() => undoRewrite(project.id)}>
                     Undo the last rewrite

@@ -86,25 +86,25 @@ test("what the user wrote is kept and the director fills only what was left empt
       ...script,
       characters: [
         // The director rewrites the look, returns a null and overruns a limit. None of it may fail the script.
-        { name: "Chloe", look: "a look the director made up", outfit: "a grey hoodie", role: null, personality: "x".repeat(900), voice: "soft and slow" },
+        { name: "Mika", look: "a look the director made up", outfit: "a grey hoodie", role: null, personality: "x".repeat(900), voice: "soft and slow" },
         ...script.characters.slice(0, 1),
       ],
     });
   });
   const { POST } = await import("../app/api/script/route");
-  const chloe = { name: "Chloe", look: "", role: "A rival courier who wants the letter first", height: "tall" };
+  const mika = { name: "Mika", look: "", role: "A rival courier who wants the letter first", height: "tall" };
   const idea = "She runs. ".repeat(500);
   assert.ok(idea.length > 600 && idea.length <= IDEA_MAX);
-  const response = await POST(request({ idea, style: "shonen", cast: [chloe] }));
+  const response = await POST(request({ idea, style: "shonen", cast: [mika] }));
   assert.equal(response.status, 200);
   const { script: written } = (await response.json()) as { script: Script };
   assert.match(asked[0], /A detailed idea is followed, not paraphrased/);
   assert.ok(asked[0].includes(idea.trim()));
   assert.match(asked[0], /"role":"A rival courier who wants the letter first"/);
   assert.deepEqual(written.characters[0], {
-    name: "Chloe",
+    name: "Mika",
     look: "a look the director made up",
-    role: chloe.role,
+    role: mika.role,
     height: "tall",
     outfit: "a grey hoodie",
     personality: "x".repeat(200),
@@ -126,7 +126,7 @@ test("a story is planned as pages and each page is written from its own part", a
     return reply(user.startsWith("Pages: 3") ? { pages: ["She takes the letter.", "The spirit gives chase.", "She hands it over."] } : script);
   });
   const outline = await import("../app/api/outline/route");
-  const planned = await outline.POST(request({ idea: "A courier outruns a storm.", pages: 3, cast: [{ name: "Chloe", look: "", role: "the rival" }] }));
+  const planned = await outline.POST(request({ idea: "A courier outruns a storm.", pages: 3, cast: [{ name: "Mika", look: "", role: "the rival" }] }));
   const { beats } = (await planned.json()) as { beats: string[] };
   assert.equal(beats.length, 3);
   assert.match(asked[0], /"role":"the rival"/);
@@ -203,7 +203,7 @@ test("a story of three pages: one plan, a sheet per character, every page writte
     return Response.json({ requestId: "page-" + ++seq });
   });
 
-  const described = { name: "Chloe", look: "", role: "the rival", voice: "dry", sheet: true };
+  const described = { name: "Mika", look: "", role: "the rival", voice: "dry", sheet: true };
   const pictured = { name: "", look: "", outfit: "a red kimono", image: "data:image/jpeg;base64,AAAA" };
   // A described character with no look has nothing to draw a sheet from yet. A picture always has.
   assert.equal(wantsSheet(described), false);
@@ -219,17 +219,17 @@ test("a story of three pages: one plan, a sheet per character, every page writte
   assert.deepEqual(scripts.map((s) => [s.idea, s.plan.page]), beats.map((beat, i) => [beat, i + 1]));
   assert.deepEqual(scripts.map((s) => !!s.previous), [false, true, true]);
   assert.deepEqual(scripts[0].cast, [
-    { name: "Chloe", look: "", role: "the rival", voice: "dry" },
+    { name: "Mika", look: "", role: "the rival", voice: "dry" },
     { name: "Character 2", look: "read from the picture", outfit: "a red kimono" },
   ]);
   // The picture's sheet first, with the outfit the user typed; then one for everyone else on page 1.
   const sheets = calls.filter((c) => c.url === "/api/cast").map((c) => c.body);
-  assert.deepEqual(sheets.map((s) => [s.name, !!s.image]), [["Character 2", true], ["Chloe", false], [kaede.name, false]]);
+  assert.deepEqual(sheets.map((s) => [s.name, !!s.image]), [["Character 2", true], ["Mika", false], [kaede.name, false]]);
   assert.equal(sheets[0].outfit, "a red kimono");
   // All three pages are drawn, each from the same three design sheets.
   const drawings = calls.filter((c) => c.url === "/api/page").map((c) => c.body);
   assert.equal(drawings.length, 3);
-  for (const drawing of drawings) assert.deepEqual(drawing.sheets.map((s) => s.name), ["Chloe", "Character 2", kaede.name]);
+  for (const drawing of drawings) assert.deepEqual(drawing.sheets.map((s) => s.name), ["Mika", "Character 2", kaede.name]);
   assert.equal(new Set(drawings.flatMap((d) => d.sheets.map((s) => s.url))).size, 3);
   for (const page of pages) assert.equal(page.versions[0]?.status, "ready");
   // Page 1 keeps the user's own telling; the others hold their part of it.
